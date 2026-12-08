@@ -166,8 +166,8 @@
 <canvas id="stage" data-page-node-id="ok0OtygCTLE4JMoP3br7AA"></canvas>
 
 <div id="songInfo" data-page-node-id="kPT0x8IMmwqA22hBZBltj4">
-  <div class="title" id="songTitle" data-page-node-id="FHkRRzt9rEEe7o3WqabZ4u">窗边练习曲</div>
-  <div class="sub" id="songSub" data-page-node-id="NUYB9bXxChrFsalCZgI9Z5">单手旋律 · 正在等待播放</div>
+  <div class="title" id="songTitle" data-page-node-id="FHkRRzt9rEEe7o3WqabZ4u">Rush E</div>
+  <div class="sub" id="songSub" data-page-node-id="NUYB9bXxChrFsalCZgI9Z5">Sheet Music Boss · 49,265 音符 · 正在等待播放</div>
 </div>
 
 <div id="recBadge" data-page-node-id="AiSpa8ocPH9WBd0lmbF89Z"><span class="dot" data-page-node-id="HH26cnvtADRJGFkjcJMxDb"></span>REC 录制中</div>
@@ -213,14 +213,14 @@
   <div class="sliderBox" data-page-node-id="NBTRMsbgbiHJRqbCFWIF8U">混响<input type="range" id="reverbSlider" min="0" max="100" value="20" data-page-node-id="rcwWqNWwSPBMFhHYfoCSDx"><span id="reverbVal" data-page-node-id="7a0KM5RiARY7gsGTdfwStw">20%</span></div>
   <div class="sliderBox" data-page-node-id="5kcfTAzN9p52PypFWx8TGT">曲谱
     <select id="versionSel" style="background:rgba(255,255,255,0.08);color:#e8ecf4;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer" data-page-node-id="dmrHzFZnNMTVrLilAR8pGg">
-      <option value="playable" data-page-node-id="QJQIcYmyrDRHzPi0BPYoWm">单手旋律 · 25 个音符</option>
-      <option value="impossible" data-page-node-id="fmVYSc7lY68ABe6QCdEOKE">旋律与伴奏 · 34 个音符</option>
+      <option value="playable" data-page-node-id="QJQIcYmyrDRHzPi0BPYoWm">原版演奏版 · 6,076 音符</option>
+      <option value="impossible" data-page-node-id="fmVYSc7lY68ABe6QCdEOKE">Impossible 极限版 · 49,265 音符</option>
     </select>
   </div>
   <div class="sliderBox" data-page-node-id="AfwOoZQzYaVeeqpYUxe8ax">音源
     <select id="sourceSel" style="background:rgba(255,255,255,0.08);color:#e8ecf4;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer" data-page-node-id="SAcaabVlCaHTyYIxuwY0X9">
       <option value="hifi" data-page-node-id="nEEyBskT5LocjlBWkdPQrs">高保真 30 采样</option>
-      <option value="synth" selected>内置合成音色</option>
+      <option value="full88" data-page-node-id="vo8lVAPKAy012LzjVb7lc1">全 88 键独立采样</option>
     </select>
   </div>
   <div class="sliderBox" data-page-node-id="OiMSfrjYSI0fQ5FZyZk32x">分辨率
@@ -265,7 +265,7 @@
   <span class="keyhint" data-page-node-id="prKey">键盘：A W S E D F T G Y H U J K（右手区，也可鼠标点琴键）</span>
 </div>
 
-<script src="demo-data.js"></script>
+<script src="rush_e_data.js"></script>
 <script src="score-overlay.js"></script>
 <script src="score-timeline.js"></script>
 <script src="vector-score.js"></script>
@@ -565,7 +565,7 @@ const SAMPLE_NOTES = ["A0","C1","Ds1","Fs1","A1","C2","Ds2","Fs2","A2","C3","Ds3
 const SAMPLE_MIDI = SAMPLE_NOTES.map((n, i) => 21 + i * 3); // A0=21 起，每 3 个半音一个采样
 
 const SAMPLE_SETS = {
-  hifi: { label: "高保真 30 采样（推荐）", dir: null, cdn: "https://tonejs.github.io/audio/salamander/", list: SAMPLE_NOTES, midis: SAMPLE_MIDI, perKey: false },
+  hifi: { label: "高保真 30 采样（推荐）", dir: "samples/", cdn: "https://tonejs.github.io/audio/salamander/", list: SAMPLE_NOTES, midis: SAMPLE_MIDI, perKey: false },
   full88: { label: "全 88 键独立采样", dir: "samples88/", cdn: null, list: null, midis: null, perKey: true }
 };
 
@@ -741,7 +741,7 @@ const Synth = {
 
 /** 统一入口：优先真实采样，未就绪时用合成音色 */
 function playPianoNote(midi, vel, when, dur) {
-  if (document.getElementById('sourceSel').value === 'hifi' && Piano.ready && !Piano.failed) {
+  if (Piano.ready && !Piano.failed) {
     if (Piano.play(midi, vel, when, dur)) return true;
   }
   return Synth.play(midi, vel, when, dur);
@@ -1002,7 +1002,7 @@ const downKeys = new Set();
 const TRAIL_CATS = new Set(["pop"]);
 
 const Player = {
-  song: null, title: "窗边练习曲", category: "default",
+  song: null, title: "Rush E", category: "default",
   playing: false, playhead: 0,
   startCtx: 0, startPlayhead: 0, nextIdx: 0,
   speed: 1, volume: 0.8,
@@ -1038,7 +1038,7 @@ const Player = {
   play() {
     if (!this.song || this.playing) return;
     AudioEngine.init(); AudioEngine.resume();
-    if (!Piano.ready && !Piano.failed && document.getElementById("sourceSel").value === "hifi") Piano.load(); // 首次播放时加载真实钢琴采样
+    if (!Piano.ready && !Piano.failed) Piano.load(); // 首次播放时加载真实钢琴采样
     this.playing = true;
     hitSet.clear(); impactFx.length = 0; keyPress.clear(); // 重置撞击特效状态
     this.rebase();
@@ -1168,7 +1168,12 @@ const Player = {
    然后运行 `python regen_library.py` 自动把缺失文件补进 midis/index.json。
    部署后所有用户首次打开站点时都会自动看到这里登记的所有曲目；
    文件已下载即可播放，未下载则歌单显示"📥 待下载"，刷新即可同步。 */
-const BUILTIN_MIDIS = [];
+const BUILTIN_MIDIS = [
+  { file: "midis/rush-b.mid",                 title: "Rush B（Sheet Music Boss）",     composer: "Sheet Music Boss", category: "synthesia" },
+  { file: "midis/beethoven-symphony-no-5.mid",title: "贝多芬《命运》交响曲 第一乐章", composer: "Beethoven",       category: "classical" },
+  { file: "midis/flight-of-the-bumblebee.mid",title: "里姆斯基《野蜂飞舞》",            composer: "Rimsky-Korsakov", category: "classical" },
+  { file: "midis/clair-de-lune.mid",          title: "德彪西《月光》（Clair de Lune）",composer: "Debussy",         category: "classical" }
+];
 
 /* 分类 → emoji */
 const CAT_ICON = {
@@ -1267,8 +1272,8 @@ const Playlist = {
     try { this.items = JSON.parse(localStorage.getItem(this.KEY) || "[]"); } catch { this.items = []; }
     // 保证两首内置曲在歌单里（避免被清除）
     for (const [version, title, noteCount, duration] of [
-      ["playable", "窗边练习曲 · 单手旋律", 25, 7.95],
-      ["impossible", "窗边练习曲 · 旋律与伴奏", 34, 8.17]
+      ["playable", "Rush E（原版演奏版）", 6076, 142],
+      ["impossible", "Rush E（Impossible 极限版）", 49265, 210]
     ]) {
       if (!this.items.find(x => x.version === version)) {
         this.items.unshift({
@@ -2671,17 +2676,17 @@ document.getElementById("reverbSlider").oninput = e => {
   document.getElementById("reverbVal").textContent = e.target.value + "%";
   if (AudioEngine.ctx) AudioEngine.setWet(e.target.value / 100 * 1.3);
 };
-/* 切换曲谱版本（内嵌两份示例） */
+/* 切换曲谱版本（内嵌两份 Rush E） */
 function loadBuiltin(version) {
-  const b64 = version === "impossible" ? window.PIANO_DEMO_DUET_B64 : window.PIANO_DEMO_MELODY_B64;
+  const b64 = version === "impossible" ? window.RUSH_E_IMPOSSIBLE_B64 : window.RUSH_E_PLAYABLE_B64;
   if (!b64) { toast("该版本数据缺失"); return; }
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   const parsed = parseMIDI(bytes.buffer);
-  Player.load(parsed, version === "impossible" ? "窗边练习曲 · 旋律与伴奏" : "窗边练习曲 · 单手旋律", "default");
+  Player.load(parsed, "Rush E" + (version === "impossible" ? "（Impossible）" : ""), "synthesia");
   document.getElementById("songSub").textContent =
-    `${version === "impossible" ? "旋律与伴奏" : "单手旋律"} · ${parsed.notes.length.toLocaleString()} 个音符 · ${fmtTime(parsed.duration)}`;
+    `${version === "impossible" ? "Sheet Music Boss 极限版" : "原版演奏版"} · ${parsed.notes.length.toLocaleString()} 个音符 · ${fmtTime(parsed.duration)}`;
   return parsed;
 }
 document.getElementById("versionSel").onchange = e => {
@@ -2692,7 +2697,7 @@ document.getElementById("versionSel").onchange = e => {
 document.getElementById("sourceSel").onchange = e => {
   AudioEngine.init();
   Piano.ready = false; Piano.currentSet = null;
-  if (e.target.value === "hifi") Piano.load("hifi");
+  Piano.load(e.target.value);
 };
 /* 分辨率锁定：切换即时生效，录制前就能预览锁定画幅 */
 document.getElementById("resSel").onchange = e => {
@@ -3040,9 +3045,9 @@ document.getElementById("plList").onclick = e => {
   }
 };
 
-/* ─────────── 启动：自动加载内嵌示例 ─────────── */
+/* ─────────── 启动：自动加载内嵌的 Rush E ─────────── */
 (function boot() {
-  // 防护：file:// 协议下 fetch midis/ 会被浏览器拦截，导致歌单只能使用内嵌示例
+  // 防护：file:// 协议下 fetch midis/ 会被浏览器拦截，导致歌单只剩内嵌 Rush E
   if (location.protocol === "file:") {
     document.body.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0b1026;color:#e6efff;font-family:system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">
       <div style="max-width:480px">
@@ -3050,7 +3055,7 @@ document.getElementById("plList").onclick = e => {
         <h1 style="margin:0 0 12px;font-size:22px">不能直接用 file:// 打开</h1>
         <p style="line-height:1.6;color:#aab8d8;margin:0 0 20px">
           当前地址是 <code style="background:#1a2342;padding:2px 6px;border-radius:4px">${location.href}</code><br>
-          浏览器会阻止网页读取本地 <code>midis/</code> 目录，因此歌单只能使用内嵌示例，刷新曲库也不会生效。
+          浏览器会阻止网页读取本地 <code>midis/</code> 目录，因此歌单只剩内嵌的 Rush E，刷新曲库也不会生效。
         </p>
         <p style="line-height:1.6;color:#aab8d8;margin:0 0 20px">
           请用本地服务器访问：
@@ -3066,15 +3071,15 @@ document.getElementById("plList").onclick = e => {
     return;
   }
   Playlist.load();                                // 读 localStorage 歌单
-  const parsed = loadBuiltin("playable");          // 默认加载单手旋律
+  const parsed = loadBuiltin("playable");          // 默认加载原版演奏版（6,076 音符，最接近原曲听感）
   if (parsed) {
     document.getElementById("songSub").textContent =
-      `单手旋律 · ${parsed.notes.length.toLocaleString()} 个音符 · ${fmtTime(parsed.duration)} · 88 键`;
+      `原版演奏版 · ${parsed.notes.length.toLocaleString()} 个音符 · ${fmtTime(parsed.duration)} · 88 键`;
   } else {
     document.getElementById("songSub").textContent = "内嵌 MIDI 加载失败，请手动导入";
   }
   // 预加载真实钢琴采样（本地 samples/ 优先，其次 CDN）
-  // 用户可在音源菜单中按需加载在线采样。
+  setTimeout(() => { try { AudioEngine.init(); Piano.load(); } catch (e) {} }, 200);
   // 异步加载本地曲库 midis/ 下的曲目（找不到的文件静默跳过）
   loadBuiltinLibrary();
   requestAnimationFrame(render);

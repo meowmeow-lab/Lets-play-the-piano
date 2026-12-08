@@ -16,13 +16,13 @@
 
 Piano Atelier 是一个浏览器钢琴和 MIDI 瀑布流可视化器。我想把看音符、听旋律和自己试弹放在同一个界面里，于是给它做了一个洛可可风格的琴房。下落的音符到达键盘时，对应的琴键会亮起。
 
-- 页面打开后可以播放《窗边练习曲》，也可以点琴键直接试音。
+- 页面默认加载《Rush E》原版演奏版。曲库里还有 Impossible 极限版和原有的 MIDI 曲目，也可以点琴键直接试音。
 - 导入自己的 `.mid` 或 `.midi` 文件后，可以调整播放速度、音量和混响。
 - 设置里可以选择左手、右手或双手练习。画面可切换为洛可可或简笔画风格。
 
 ## 2. 效果预览
 
-![Piano Atelier 播放《窗边练习曲》时的界面](./assets/readme/preview.png)
+![Piano Atelier 播放《Rush E》时的界面](./assets/readme/preview.png)
 
 [打开在线演示](https://meowmeow-lab.github.io/Lets-play-the-piano/)，点页面底部的播放按钮。用右上角的齿轮打开演奏设置，再展开「曲库、音源与更多设置」即可切换示例编配。
 
@@ -45,10 +45,16 @@ python -m http.server 8740 --bind 127.0.0.1
 | 路径 | 用途 |
 |---|---|
 | `index.html` | 界面、MIDI 解析、播放和 Canvas 绘制 |
-| `demo-data.js` | 《窗边练习曲》的单手旋律和带伴奏编配 |
-| `midis/index.json` | 可扩充的本地曲库清单 |
-| `assets/` | 运行时装饰素材及 README 图片 |
+| [`rush_e_playable.mid`](./rush_e_playable.mid) / [`rush_e.mid`](./rush_e.mid) | 《Rush E》演奏版与极限版 MIDI |
+| [`midis/`](./midis/) / [`MIDI原文件/`](./MIDI原文件/) | 网页曲库及原始 MIDI 文件 |
+| [`wuxianpu/`](./wuxianpu/) / [`assets/scores/`](./assets/scores/) | PDF 五线谱与网页使用的谱面素材 |
+| [`samples/`](./samples/) | 默认音源使用的 30 个 Salamander 钢琴采样 |
+| [`samples88/`](./samples88/) | 88 个独立琴键采样，可在音源设置中切换 |
+
+要一次获取整套曲库、曲谱和音色，可下载 [仓库 ZIP](https://github.com/meowmeow-lab/Lets-play-the-piano/archive/refs/heads/main.zip)。
 
 ## 5. 素材与授权
 
-公开版内置《窗边练习曲》作为演示。默认使用浏览器合成音色，设置中可选从 [Tone.js 托管的 Salamander 采样](https://tonejs.github.io/audio/salamander/)加载在线音色。仓库目前未声明统一的开源许可证。
+默认使用「雅马哈 C7 · 明亮通透」音色预设。实际加载的 30 个 MP3 来自 Tone.js 分发的 [Salamander Grand Piano V3](https://sfzinstruments.github.io/pianos/salamander/)，原始采样由 Alexander Holm 录制于 Yamaha C5，适用 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。88 键音源取自 MusyngKite。
+
+《Rush E》作品署名 Sheet Music Boss。曲目、曲谱与采样沿用各自的权利与许可，仓库目前未声明统一的开源许可证。

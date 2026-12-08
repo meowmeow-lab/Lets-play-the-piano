@@ -1,1 +1,253 @@
-[]
+[
+  {
+    "file": "midis/summer-classic.mid",
+    "title": "久石让《千与千寻·Summer》",
+    "subtitle": "Summer · Spirited Away",
+    "composer": "Joe Hisaishi",
+    "category": "anime"
+  },
+  {
+    "file": "midis/castle-in-the-sky-innocent.mid",
+    "title": "久石让《天空之城》",
+    "subtitle": "Castle in the Sky",
+    "composer": "Joe Hisaishi",
+    "category": "anime"
+  },
+  {
+    "file": "midis/castle-in-the-sky.mid",
+    "title": "久石让《天空之城》",
+    "subtitle": "Castle in the Sky",
+    "composer": "Joe Hisaishi",
+    "category": "anime"
+  },
+  {
+    "file": "midis/castle-in-the-sky-theme.mid",
+    "title": "久石让《天空之城》",
+    "subtitle": "Castle in the Sky",
+    "composer": "Joe Hisaishi",
+    "category": "anime"
+  },
+  {
+    "file": "midis/castle-in-the-sky-hato.mid",
+    "title": "久石让《天空之城》",
+    "subtitle": "Castle in the Sky",
+    "composer": "Joe Hisaishi",
+    "category": "anime"
+  },
+  {
+    "file": "midis/pachelbel-canon-arr.mid",
+    "title": "帕赫贝尔《D大调卡农》",
+    "subtitle": "Canon in D Major · P. 37",
+    "composer": "Pachelbel",
+    "category": "classical"
+  },
+  {
+    "file": "midis/pachelbel-canon-classic.mid",
+    "title": "帕赫贝尔《D大调卡农》",
+    "subtitle": "Canon in D Major · P. 37",
+    "composer": "Pachelbel",
+    "category": "classical"
+  },
+  {
+    "file": "midis/clair-de-lune.mid",
+    "title": "德彪西《月光》(完整版)",
+    "subtitle": "Clair de Lune · L. 75",
+    "composer": "Debussy",
+    "category": "classical"
+  },
+  {
+    "file": "midis/clair-de-lune-classic.mid",
+    "title": "德彪西《月光》(完整版)",
+    "subtitle": "Clair de Lune · L. 75",
+    "composer": "Debussy",
+    "category": "classical"
+  },
+  {
+    "file": "midis/chopin-tristesse.mid",
+    "title": "肖邦《幻想即兴曲》",
+    "subtitle": "Fantaisie-Impromptu Op. 66",
+    "composer": "Chopin",
+    "category": "classical"
+  },
+  {
+    "file": "midis/chopin-nocturne-op9-2.mid",
+    "title": "肖邦《降E大调夜曲》",
+    "subtitle": "Nocturne Op. 9, No. 2",
+    "composer": "Chopin",
+    "category": "classical"
+  },
+  {
+    "file": "midis/mozart-eine-kleine.mid",
+    "title": "莫扎特《小夜曲》",
+    "subtitle": "Eine Kleine Nachtmusik · K. 525",
+    "composer": "Mozart",
+    "category": "classical"
+  },
+  {
+    "file": "midis/beethoven-symphony-no-5.mid",
+    "title": "贝多芬《命运》交响曲 第一乐章",
+    "subtitle": "Symphony No. 5 in C minor, Op. 67 · Mvt. I",
+    "composer": "Beethoven",
+    "category": "classical"
+  },
+  {
+    "file": "midis/moonlight-sonata.mid",
+    "title": "贝多芬《月光奏鸣曲》第一乐章",
+    "subtitle": "Piano Sonata No. 14 \"Moonlight\"",
+    "composer": "贝多芬",
+    "category": "classical",
+    "icon": "🎹"
+  },
+  {
+    "file": "midis/fur-elise.mid",
+    "title": "贝多芬《致爱丽丝》",
+    "subtitle": "Für Elise · Bagatelle No. 25",
+    "composer": "Beethoven",
+    "category": "classical"
+  },
+  {
+    "file": "midis/flight-of-the-bumblebee.mid",
+    "title": "里姆斯基《野蜂飞舞》",
+    "subtitle": "Flight of the Bumblebee",
+    "composer": "Rimsky-Korsakov",
+    "category": "classical"
+  },
+  {
+    "file": "midis/alla-turca.mid",
+    "title": "Alla Turca",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/canon-in-d.mid",
+    "title": "Canon In D",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/kikujiro-summer.mid",
+    "title": "Kikujiro Summer",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/merry-go-round-howl.mid",
+    "title": "Merry Go Round Howl",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/merry-go-round-of-life.mid",
+    "title": "Merry Go Round Of Life",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/path-of-the-wind.mid",
+    "title": "Path Of The Wind",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/princess-mononoke.mid",
+    "title": "Princess Mononoke",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/princess-mononoke-ashitaka.mid",
+    "title": "Princess Mononoke Ashitaka",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/totoro-main.mid",
+    "title": "Totoro Main",
+    "subtitle": "",
+    "composer": "",
+    "category": "default"
+  },
+  {
+    "file": "midis/flower-dance.mid",
+    "title": "DJ Okawari《花之舞》",
+    "subtitle": "Flower Dance",
+    "composer": "DJ Okawari",
+    "category": "pop"
+  },
+  {
+    "file": "midis/river-flows-in-you.mid",
+    "title": "Yiruma《River Flows in You》",
+    "subtitle": "River Flows in You",
+    "composer": "Yiruma",
+    "category": "pop"
+  },
+  {
+    "file": "midis/youzee-she.mid",
+    "title": "Youzee Music《她》",
+    "subtitle": "How Beautiful Is She",
+    "composer": "Youzee Music",
+    "category": "pop"
+  },
+  {
+    "file": "midis/ai-de-huiguixian-real.mid",
+    "title": "《爱的回归线》原调（B♭转G）",
+    "subtitle": "《爱情公寓》原声带 · 4/4 · 现成 MIDI",
+    "composer": "",
+    "category": "pop"
+  },
+  {
+    "file": "midis/yongbu-shilian-de-ai.mid",
+    "title": "周兴哲《永不失联的爱》钢琴版",
+    "subtitle": "钢琴版 · 4/4 ♩=130",
+    "composer": "周兴哲",
+    "category": "pop"
+  },
+  {
+    "file": "midis/merry-go-round-of-life-intermediate.mid",
+    "title": "久石让《人生的旋转木马》中级版",
+    "subtitle": "《哈尔的移动城堡》· 4/4 ♩=120",
+    "composer": "Joe Hisaishi",
+    "category": "anime"
+  },
+  {
+    "file": "midis/merry-christmas-mr-lawrence.mid",
+    "title": "坂本龙一《Merry Christmas Mr. Lawrence》",
+    "subtitle": "《战场上的快乐圣诞》· 4/4 ♩=100",
+    "composer": "Ryuichi Sakamoto",
+    "category": "default"
+  },
+  {
+    "file": "midis/wham-last-christmas.mid",
+    "title": "Wham!《Last Christmas》",
+    "subtitle": "4/4 · 93→112 BPM 变速展开版",
+    "composer": "Wham!",
+    "category": "pop"
+  },
+  {
+    "file": "midis/mia-sebastians-theme.mid",
+    "title": "《Mia & Sebastian's Theme》（爱乐之城）",
+    "subtitle": "La La Land 原声 · 4/4 ♩=40 · 57 秒钢琴片段",
+    "composer": "Justin Hurwitz",
+    "category": "default"
+  },
+  {
+    "file": "midis/salvatore.mid",
+    "title": "Lana Del Rey《Salvatore》",
+    "subtitle": "Honeymoon · 4/4 · 76 BPM",
+    "composer": "Lana Del Rey",
+    "category": "pop"
+  },
+  {
+    "file": "midis/ai-de-huiguixian.mid",
+    "title": "爱的回归线",
+    "category": "pop"
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "engine": "Audiveris 5.11.0 / Verovio 6.4.1[undefined]",
+  "verified": false,
+  "pages": [
+    {
+      "page": 1,
+      "recognizedMeasures": 12,
+      "expectedMeasures": 14,
+      "pitchedSymbols": 165
+    },
+    {
+      "page": 2,
+      "recognizedMeasures": 14,
+      "expectedMeasures": 14,
+      "pitchedSymbols": 300
+    },
+    {
+      "page": 3,
+      "recognizedMeasures": 12,
+      "expectedMeasures": 12,
+      "pitchedSymbols": 264
+    },
+    {
+      "page": 4,
+      "recognizedMeasures": 12,
+      "expectedMeasures": 12,
+      "pitchedSymbols": 305
+    },
+    {
+      "page": 5,
+      "recognizedMeasures": 11,
+      "expectedMeasures": 11,
+      "pitchedSymbols": 300
+    },
+    {
+      "page": 6,
+      "recognizedMeasures": 7,
+      "expectedMeasures": 8,
+      "pitchedSymbols": 138
+    }
+  ],
+  "scoreNotes": 1472,
+  "performanceNotes": 1536,
+  "exactPitchMatches": 949,
+  "unmatchedPerformanceNotes": 587,
+  "warnings": [
+    "Recognition requires review; missing barlines and rhythm conflicts exist.",
+    "Timing alignment is approximate and original performance audio is unchanged."
+  ]
+}
