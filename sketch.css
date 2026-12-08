@@ -1,0 +1,171 @@
+/* 牛皮纸简笔画主题。仅 body.sketch 时生效，洛可可皮肤保持原样。
+   加载顺序必须在 rococo.css / rococo-match.css 之后。 */
+body.sketch {
+  --paper: #d8c39b;
+  --paper-hi: #ecdcb9;
+  --paper-lo: #c4a878;
+  --ink: #4a3527;
+  --ink-soft: #7a6350;
+  color: var(--ink);
+  font-family: "Comic Sans MS", "Segoe Print", "STKaiti", "KaiTi", cursive, sans-serif;
+  background: var(--paper);
+}
+
+/* 纸纹底：细点 + 纤维线，纯 CSS，不依赖 Canvas */
+body.sketch::before {
+  content: "";
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-color: var(--paper);
+  background-image:
+    repeating-linear-gradient(102deg, rgba(90,64,40,.045) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(8deg, rgba(255,246,222,.10) 0 1px, transparent 1px 9px),
+    radial-gradient(circle at 20% 30%, rgba(120,88,52,.05) 0 1px, transparent 1.5px);
+  background-size: auto, auto, 13px 13px;
+}
+
+/* 顶部：撤掉洛可可桂花浮雕，改成墨线标题栏 */
+body.sketch #atelierHeader {
+  background: rgba(232,220,185,.92);
+  border-bottom: 2px solid var(--ink);
+  box-shadow: none;
+}
+body.sketch .atelierBrand {
+  visibility: visible;
+  color: var(--ink); font-style: normal; font-weight: 700;
+  letter-spacing: 1px; text-shadow: none;
+  font-family: "Comic Sans MS", "STKaiti", cursive;
+}
+body.sketch .atelierBrand small { color: var(--ink-soft); letter-spacing: 2px; }
+body.sketch .referenceLogo { display: none; }
+body.sketch #songInfo { color: var(--ink); text-shadow: none; }
+body.sketch #songInfo .title {
+  color: var(--ink); opacity: 1; font-weight: 700;
+  font-family: "Comic Sans MS", "STKaiti", cursive;
+}
+body.sketch #songInfo .sub { color: var(--ink); opacity: .85; }
+
+/* 按钮：牛皮纸填充 + 墨色手绘边，去掉渐变与光泽 */
+body.sketch .btn,
+body.sketch #collapseBtn,
+body.sketch #panelToggle,
+body.sketch #sketchBtn {
+  background: var(--paper-hi) !important;
+  color: var(--ink) !important;
+  border: 1.6px solid var(--ink) !important;
+  border-radius: 14px !important;
+  box-shadow: 2px 2px 0 rgba(74,53,39,.22) !important;
+  font-family: inherit;
+  text-shadow: none;
+}
+body.sketch .btn:hover,
+body.sketch #collapseBtn:hover {
+  background: var(--paper) !important;
+  box-shadow: 3px 3px 0 rgba(74,53,39,.3) !important;
+  transform: translate(-1px,-1px);
+}
+body.sketch .btn.rec,
+body.sketch .btn.primary,
+body.sketch #headerActions #recBtn {
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  border-color: var(--ink) !important;
+}
+body.sketch #settingsOpen[aria-expanded=true] { background: var(--paper-lo) !important; }
+body.sketch .btn.sketchToggle { border-style: dashed !important; }
+
+/* 设置面板：牛皮纸卡片 + 双墨线，撤掉刺绣花纹 */
+body.sketch #controls {
+  background: rgba(236,220,185,.97) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 14px !important;
+  box-shadow: 3px 3px 0 rgba(74,53,39,.25) !important;
+  color: var(--ink);
+}
+body.sketch #controls::before,
+body.sketch #controls::after { content: none !important; }
+body.sketch .salonGroup { border-bottom: 1px dashed rgba(74,53,39,.45); }
+body.sketch .salonGroup h2 { color: var(--ink); }
+body.sketch .salonGroup h2::after { border-top: 1px dashed rgba(74,53,39,.5); }
+body.sketch .salonGroup .sliderBox,
+body.sketch .sliderBox { color: var(--ink); }
+body.sketch .salonMore { color: var(--ink-soft); }
+
+/* 输入控件 */
+body.sketch #controls select,
+body.sketch #controls input:not([type=range]):not([type=checkbox]),
+body.sketch #plFilter {
+  background: var(--paper-hi) !important;
+  color: var(--ink) !important;
+  border: 1.4px solid var(--ink) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+body.sketch input[type=range] {
+  background: var(--paper-lo);
+  border: 1.4px solid var(--ink);
+}
+body.sketch input[type=range]::-webkit-slider-thumb {
+  background: var(--paper-hi);
+  border: 1.4px solid var(--ink);
+  box-shadow: none;
+}
+body.sketch #pedalChk { background: var(--paper-lo); border-color: var(--ink); }
+body.sketch #pedalChk:checked { background: var(--ink-soft); }
+body.sketch #pedalChk::before { background: var(--paper-hi); box-shadow: none; }
+
+/* 底部播放条 */
+body.sketch #transport {
+  background: rgba(216,195,155,.96) !important;
+  border-top: 2px solid var(--ink) !important;
+  box-shadow: none !important;
+}
+body.sketch #transport .btn {
+  border-radius: 50% !important;
+  box-shadow: 2px 2px 0 rgba(74,53,39,.25) !important;
+}
+body.sketch #transport #playBtn { background: var(--paper-hi) !important; }
+body.sketch #timeLabel { color: var(--ink); }
+body.sketch #progressWrap { background: var(--paper-lo); border: 1.4px solid var(--ink); }
+body.sketch #progressBar { background: var(--ink); }
+
+/* 练习工具条 */
+body.sketch #practiceBar { color: var(--ink); }
+body.sketch #practiceBar .seg,
+body.sketch #practiceBar #handSeg,
+body.sketch #loopSeg { border-color: var(--ink) !important; }
+body.sketch #practiceBar .seg button { background: transparent; color: var(--ink); }
+body.sketch #practiceBar .seg button.on,
+body.sketch #practiceBar .pbToggle.on { background: var(--ink-soft) !important; color: var(--paper-hi) !important; }
+body.sketch #waitHint { color: var(--ink); }
+
+/* 装饰元素：全部撤掉，只留墨线框 */
+body.sketch .rococoCorner,
+body.sketch .referenceFlora,
+body.sketch .referenceKeyboardTrim,
+body.sketch .referenceLogo,
+body.sketch .salonFrame,
+body.sketch .floralFoot,
+body.sketch .shellFoot,
+body.sketch #controls > .salonShell { display: none !important; }
+body.sketch #playlistPanel {
+  background: rgba(236,220,185,.98) !important;
+  border: 2px solid var(--ink) !important;
+  border-radius: 12px !important;
+  box-shadow: 3px 3px 0 rgba(74,53,39,.25) !important;
+  color: var(--ink);
+}
+body.sketch .plItem { border-bottom: 1px dashed rgba(74,53,39,.35); }
+body.sketch .plItem.cur { background: var(--paper-lo) !important; }
+body.sketch .plName, body.sketch .plMeta { color: var(--ink) !important; }
+body.sketch #toast,
+body.sketch #dropHint,
+body.sketch #recBadge {
+  background: var(--paper-hi) !important;
+  color: var(--ink) !important;
+  border: 1.6px solid var(--ink) !important;
+  border-radius: 10px !important;
+  box-shadow: 2px 2px 0 rgba(74,53,39,.2) !important;
+}
+
+/* 无障碍：键盘焦点在牛皮纸上用高对比墨圈 */
+body.sketch :focus-visible { outline: 2px dashed var(--ink); outline-offset: 3px; }

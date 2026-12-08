@@ -1,0 +1,3085 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="Eeh1y5VAATF6unWTKjkwUL">
+<head data-page-node-id="5z2Vj3UtajDuHs4kIbBHYW">
+<meta charset="UTF-8" data-page-node-id="CbiR2u1HfthMCmzvZ8Y844">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="4c5c2BmehPJAtTwjBMzgSk">
+<title>Piano Visualizer — 瀑布流钢琴录屏</title>
+<style>
+  :root {
+    --bg: #05070f;
+    --panel: rgba(12, 18, 42, 0.82);
+    --accent: #4dd8ff;
+    --accent2: #a97bff;
+    --text: #e9f0ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  #stage { position: fixed; inset: 0; display: block; }
+
+  /* ── 顶部信息 ── */
+  #songInfo {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    color: var(--text); text-align: center; pointer-events: none; z-index: 5;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.8);
+  }
+  #songInfo .title { font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+  #songInfo .sub { font-size: 12px; opacity: 0.65; margin-top: 3px; }
+
+  /* ── 录制指示器 ── */
+  #recBadge {
+    position: fixed; top: 18px; left: 18px; z-index: 6;
+    display: none; align-items: center; gap: 8px;
+    background: rgba(255, 60, 60, 0.16); border: 1px solid rgba(255, 80, 80, 0.5);
+    color: #ff8080; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px;
+  }
+  #recBadge .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff3c3c; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+
+  /* ── 底部控制栏 ── */
+  #controls {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; z-index: 10;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 16px;
+    padding: 10px 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px);
+    transition: opacity 0.35s ease, transform 0.35s ease, visibility 0.35s;
+  }
+  /* 控制面板：用户手动收起 / 展开（像可关闭的小弹窗） */
+  body.controls-collapsed #controls {
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translateX(-50%) translateY(140%);
+  }
+  /* 控制条内的「收起」按钮，始终排在最右 */
+  #collapseBtn {
+    order: 99; margin-left: auto;
+    border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05);
+    color: #c3ccdd; padding: 6px 12px; border-radius: 999px; font-size: 12px;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  #collapseBtn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+  /* 右下角常驻开关：控制面板收起后出现，点击重新展开 */
+  #panelToggle {
+    position: fixed; right: 18px; bottom: 18px; z-index: 30;
+    display: none; align-items: center; gap: 7px;
+    padding: 11px 16px; border-radius: 999px;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    color: var(--text); font-size: 13px; cursor: pointer; transition: all 0.15s;
+  }
+  #panelToggle:hover { background: rgba(255,255,255,0.14); transform: translateY(-1px); }
+  body.controls-collapsed #panelToggle { display: inline-flex; }
+  /* 收起态下，让右下角开关与顶栏不打架（小屏同样适用） */
+  @media (max-width: 640px) {
+    #panelToggle { right: 12px; bottom: 12px; padding: 10px 14px; font-size: 12px; }
+  }
+  .btn {
+    border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06);
+    color: var(--text); padding: 8px 16px; border-radius: 10px; font-size: 13px;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .btn:hover { background: rgba(255,255,255,0.14); transform: translateY(-1px); }
+  .btn.primary { background: linear-gradient(135deg, #2f7bff, #8a5bff); border: none; font-weight: 700; }
+  .btn.rec { background: linear-gradient(135deg, #e2333f, #ff6b4a); border: none; font-weight: 700; }
+  .btn.rec.on { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255,70,70,0.25); } }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .sliderBox { display: flex; align-items: center; gap: 6px; color: #aab3c5; font-size: 12px; }
+  input[type=range] { width: 90px; accent-color: var(--accent); cursor: pointer; }
+
+  #progressWrap { width: 220px; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; cursor: pointer; position: relative; }
+  #progressBar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 3px; }
+  #timeLabel { color: #aab3c5; font-size: 12px; font-variant-numeric: tabular-nums; min-width: 76px; }
+
+  #dropHint {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(10, 12, 20, 0.75); backdrop-filter: blur(6px);
+    color: var(--text); font-size: 20px; font-weight: 600; pointer-events: none;
+    border: 3px dashed rgba(255, 166, 61, 0.6);
+  }
+  #toast {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+    background: rgba(255, 166, 61, 0.15); border: 1px solid rgba(255,166,61,0.45);
+    color: #ffd9a0; padding: 8px 18px; border-radius: 10px; font-size: 13px;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 20;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ── 练习工具栏（不识谱跟弹） ── */
+  #practiceBar {
+    position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
+    display: none; /* 练习模式已关闭：纯欣赏模式 */ align-items: center; gap: 8px; z-index: 11;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 14px;
+    padding: 8px 14px; box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px);
+    font-size: 12px;
+  }
+  #practiceBar .pbTitle { color: #ffd9a0; font-weight: 700; margin-right: 2px; }
+  #practiceBar .pbToggle.on { background: linear-gradient(135deg,#2f7bff,#8a5bff); border: none; color:#fff; font-weight:700; }
+  #practiceBar .seg { display: flex; border:1px solid rgba(255,255,255,0.14); border-radius:9px; overflow:hidden; }
+  #practiceBar .seg button { background: rgba(255,255,255,0.05); color: var(--text); border:none; padding:7px 11px; cursor:pointer; font-size:12px; }
+  #practiceBar .seg button.on { background: linear-gradient(135deg,#2f7bff,#8a5bff); color:#fff; font-weight:700; }
+  #practiceBar .seg button + button { border-left:1px solid rgba(255,255,255,0.12); }
+  #waitHint { color:#ffe08a; font-weight:600; min-width: 10px; }
+  #practiceBar .keyhint { color:#8b94a8; font-size:11px; }
+  #loopRegion { position:absolute; top:0; height:100%; background: rgba(47,123,255,0.30); border-left:2px solid #6ea8ff; border-right:2px solid #6ea8ff; display:none; pointer-events:none; }
+
+  /* ── 歌单面板 ── */
+  #playlistPanel {
+    position: fixed; top: 60px; right: 18px; width: 340px; max-height: 70vh;
+    background: rgba(12,18,42,0.94); backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+    padding: 14px; z-index: 30; display: flex; flex-direction: column;
+  }
+  #playlistPanel[hidden] { display: none; }
+  .plHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .plTitle { color: var(--text); font-weight: 700; font-size: 15px; }
+  #plList { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+  #plList::-webkit-scrollbar { width: 6px; }
+  #plList::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+  .plItem {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px; margin-bottom: 6px; border-radius: 8px;
+    background: rgba(255,255,255,0.05); border: 1px solid transparent;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .plItem:hover { background: rgba(77,216,255,0.10); border-color: rgba(77,216,255,0.35); transform: translateX(-2px); }
+  .plItem.cur { background: linear-gradient(90deg, rgba(77,216,255,0.18), rgba(169,123,255,0.18)); border-color: rgba(77,216,255,0.5); }
+  .plItem .plName { flex: 1; color: var(--text); font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plItem .plMeta { color: #aab3c5; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .plItem .plDel { background: rgba(255,80,80,0.12); border: 1px solid rgba(255,80,80,0.3); color: #ff8080; font-size: 11px; padding: 3px 8px; border-radius: 6px; cursor: pointer; }
+  .plItem .plDel:hover { background: rgba(255,80,80,0.25); }
+  .plEmpty { text-align: center; color: #aab3c5; padding: 24px 12px; font-size: 12px; }
+  .plFoot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); }
+  #plCount { font-variant-numeric: tabular-nums; }
+</style>
+<link rel="stylesheet" href="rococo.css">
+<link rel="stylesheet" href="rococo-match.css">
+<link rel="stylesheet" href="sketch.css">
+</head>
+<body data-page-node-id="BhHqaCxPsLK1kCeKd52sLT">
+<canvas id="stage" data-page-node-id="ok0OtygCTLE4JMoP3br7AA"></canvas>
+
+<div id="songInfo" data-page-node-id="kPT0x8IMmwqA22hBZBltj4">
+  <div class="title" id="songTitle" data-page-node-id="FHkRRzt9rEEe7o3WqabZ4u">窗边练习曲</div>
+  <div class="sub" id="songSub" data-page-node-id="NUYB9bXxChrFsalCZgI9Z5">单手旋律 · 正在等待播放</div>
+</div>
+
+<div id="recBadge" data-page-node-id="AiSpa8ocPH9WBd0lmbF89Z"><span class="dot" data-page-node-id="HH26cnvtADRJGFkjcJMxDb"></span>REC 录制中</div>
+<div id="toast" data-page-node-id="p2ZW2a9ZnDPxIdCTdHPwHP"></div>
+<div id="dropHint" data-page-node-id="Ii1kNeIMM02tNduNsMHYQ9">松开以导入 MIDI 文件 🎹</div>
+
+<div id="playlistPanel" data-page-node-id="qR7sT9uV1wX3yZ5aB7cD9e" hidden>
+  <div class="plHead" data-page-node-id="fG1hI5jK7lM9nO1pQ3rS5t">
+    <div class="plTitle" data-page-node-id="uV7wX9yZ1aB3cD5eF7gH9i">🎵 我的歌单</div>
+    <button class="btn" id="plClose" data-page-node-id="jK1lM3nO5pQ7rS9tU1vW3x">✕ 关闭</button>
+  </div>
+  <input id="plFilter" placeholder="筛选歌单…" data-page-node-id="yZ1aB3cD5eF7gH9iJ1kL3m"
+    style="width:100%;box-sizing:border-box;background:rgba(255,255,255,0.06);color:#e9f0ff;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 10px;font-size:12px;outline:none;margin-bottom:8px">
+  <div id="plList" data-page-node-id="nO5pQ7rS9tU1vW3xY5zA7b"></div>
+  <div class="plFoot" data-page-node-node-id="cD9eF7gH9iJ1kL3mN5oP7q" data-page-node-id="rS9tU1vW3xY5zA7bC9dE1f">
+    <button class="btn" id="plClear" data-page-node-id="gH9iJ1kL3mN5oP7qR9sT1u">🗑 清空歌单</button>
+    <span id="plStat" data-page-node-id="vW3xY5zA7bC9dE1fG3hI5j" style="font-size:11px;color:#aab3c5"></span>
+  </div>
+</div>
+
+<div id="controls" data-page-node-id="selqQIcsi9MUmyVorIAiBX">
+  <input type="file" id="fileInput" accept=".mid,.midi" hidden data-page-node-id="7SannBn0JorPfSlupE1ptn">
+  <button class="btn" id="importBtn" data-page-node-id="N5HjYBKcHlATfrBP7UuQsW">📂 导入 MIDI</button>
+  <input id="songSearch" placeholder="🔍 曲名 / MIDI 直链" data-page-node-id="vw5VkE3XwI6j5Cp7z2J1cB"
+    style="background:rgba(255,255,255,0.08);color:#e9f0ff;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 10px;font-size:12px;width:180px;outline:none">
+  <button class="btn" id="searchBtn" data-page-node-id="lf9xK2mNpQ3rY8vD4wE1zH">🔎 搜索</button>
+  <button class="btn" id="playlistBtn" data-page-node-id="aB7cD9eF1gH3iJ5kL7mN9oP">🎵 歌单 (<span id="plCount">0</span>)</button>
+  <button class="btn" id="refreshLibBtn" title="重新扫描 midis/ 目录" data-page-node-id="rLf9X2mNpQ3rY8vD4wE1zH">🔄 刷新曲库</button>
+  <button class="btn primary" id="playBtn" data-page-node-id="NKwfwc93EFdr8IzO1dH0iW">▶ 播放</button>
+  <button class="btn" id="restartBtn" data-page-node-id="sPKcvME2AtKRbL2qMN2CTc">⏮ 重头</button>
+  <button class="btn rec" id="recBtn" data-page-node-id="FEIN0IaS5YtjBimrsVHYr6">⏺ 录制全曲</button>
+  <div id="progressWrap" data-page-node-id="xRZSavmc4D3aCVubYXy0Rg"><div id="progressBar" data-page-node-id="DrQiQDfJPrkVSQit9BQi6q"></div></div>
+  <span id="timeLabel" data-page-node-id="yZAvO1QMG0xpxPSnI724bH">0:00 / 0:00</span>
+  <div class="sliderBox" data-page-node-id="yecpQzguGPe69VmubBVg1l">速度<input type="range" id="speedSlider" min="25" max="150" value="100" data-page-node-id="gc7O31G2SMkG6Cc6oEniXP"><span id="speedVal" data-page-node-id="pqMTD2pa4Q8ycxGThFInQb">100%</span></div>
+  <div class="sliderBox" data-page-node-id="VWk5Cey2r4Yeg8SsCXB2DR">音量<input type="range" id="volSlider" min="0" max="100" value="80" data-page-node-id="KtOjflSxRpR2YhJinZeLDL"><span id="volVal" data-page-node-id="DtCOkm7XlkSdueL7Ljm9HU">80%</span></div>
+  <div class="sliderBox" data-page-node-id="mQqS2JNqWW8ZcO7beNa2CE">音色
+    <select id="voicingSel" style="background:rgba(255,255,255,0.08);color:#e8ecf4;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer" data-page-node-id="SorWo5RxvBqqHQxwVt6sXs">
+      <option value="yamaha" data-page-node-id="Aj2UX9FMpb10GQXa91uuFb">雅马哈 C7 · 明亮通透</option>
+      <option value="steinway" data-page-node-id="omNPD8CH9HrKeZfNyvs4hY">斯坦威 D · 温暖浑厚</option>
+      <option value="soft" data-page-node-id="nyMeWofWkr7UQcCBMOzGhn">柔和弱音 · 录音室</option>
+    </select>
+  </div>
+  <div class="sliderBox" data-page-node-id="NBTRMsbgbiHJRqbCFWIF8U">混响<input type="range" id="reverbSlider" min="0" max="100" value="20" data-page-node-id="rcwWqNWwSPBMFhHYfoCSDx"><span id="reverbVal" data-page-node-id="7a0KM5RiARY7gsGTdfwStw">20%</span></div>
+  <div class="sliderBox" data-page-node-id="5kcfTAzN9p52PypFWx8TGT">曲谱
+    <select id="versionSel" style="background:rgba(255,255,255,0.08);color:#e8ecf4;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer" data-page-node-id="dmrHzFZnNMTVrLilAR8pGg">
+      <option value="playable" data-page-node-id="QJQIcYmyrDRHzPi0BPYoWm">单手旋律 · 25 个音符</option>
+      <option value="impossible" data-page-node-id="fmVYSc7lY68ABe6QCdEOKE">旋律与伴奏 · 34 个音符</option>
+    </select>
+  </div>
+  <div class="sliderBox" data-page-node-id="AfwOoZQzYaVeeqpYUxe8ax">音源
+    <select id="sourceSel" style="background:rgba(255,255,255,0.08);color:#e8ecf4;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer" data-page-node-id="SAcaabVlCaHTyYIxuwY0X9">
+      <option value="hifi" data-page-node-id="nEEyBskT5LocjlBWkdPQrs">高保真 30 采样</option>
+      <option value="synth" selected>内置合成音色</option>
+    </select>
+  </div>
+  <div class="sliderBox" data-page-node-id="OiMSfrjYSI0fQ5FZyZk32x">分辨率
+    <select id="resSel" style="background:rgba(255,255,255,0.08);color:#e8ecf4;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer" data-page-node-id="q0XM0t1X9PWdsaG8x18b6e">
+      <option value="ultrawide" selected data-page-node-id="uw1920903">1920×903 · 宽屏 2.13:1</option>
+      <option value="1080" data-page-node-id="3bJYEOw6crFSrBNxsxjEIM">1920×1080 · 16:9</option>
+      <option value="1440" data-page-node-id="cBQzpTFfKgLOYb4IEfBaIT">2560×1440 · 16:9</option>
+      <option value="720" data-page-node-id="dYqmGBNrSCNQSDCU1TGhFf">1280×720 · 16:9</option>
+      <option value="auto" data-page-node-id="pNn5a0zKjIs8fKcb9oBI1D">跟随窗口</option>
+    </select>
+  </div>
+  <div class="sliderBox" data-page-node-id="jCvlp74w2zvOPRImZqSZ9s">格式
+    <select id="fmtSel" style="background:rgba(255,255,255,0.08);color:#e8ecf4;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer" data-page-node-id="usB7h3bkN8BzRR1A8Q698n">
+      <option value="mp4" data-page-node-id="PcSwcYHjXmR9s6Onl6c2g2">MP4（推荐）</option>
+      <option value="webm" data-page-node-id="cc11Ah4k8vYoCNtQ5eXAkR">WebM</option>
+    </select>
+  </div>
+  <label class="sliderBox" style="cursor:pointer" data-page-node-id="X22WUO36eSm7KHMqyDjH8c"><input type="checkbox" id="pedalChk" checked data-page-node-id="AP6hDvwepuEkFHYFZu2sOg">延音踏板</label>
+  <button class="btn" id="collapseBtn" title="收起控制面板">▾ 收起</button>
+</div>
+
+<!-- 常驻开关：控制面板收起后点击重新展开 -->
+<button id="panelToggle" title="展开控制面板">⚙ 控制面板</button>
+
+<!-- 练习工具栏：不识谱跟弹的核心交互 -->
+<div id="practiceBar" data-page-node-id="prA1b2c3d4e5">
+  <span class="pbTitle">🎼 练习</span>
+  <button class="btn pbToggle" id="waitBtn" data-page-node-id="prWait01">🎯 等你弹对才走</button>
+  <div class="seg" id="handSeg" data-page-node-id="prHand01">
+    <button data-hand="both" class="on" data-page-node-id="prHdBoth">双手</button>
+    <button data-hand="left" data-page-node-id="prHdL">左手</button>
+    <button data-hand="right" data-page-node-id="prHdR">右手</button>
+  </div>
+  <div class="seg" id="loopSeg" data-page-node-id="prLoop01">
+    <button id="loopABtn" data-page-node-id="prLoopA">设 A</button>
+    <button id="loopBBtn" data-page-node-id="prLoopB">设 B</button>
+    <button id="loopToggle" data-page-node-id="prLoopT">🔁 循环</button>
+  </div>
+  <button class="btn pbToggle" id="metroBtn" data-page-node-id="prMetro">🎵 节拍器</button>
+  <button class="btn pbToggle" id="nameBtn" data-page-node-id="prName">🔤 音名</button>
+  <span id="waitHint" data-page-node-id="prHint"></span>
+  <span class="keyhint" data-page-node-id="prKey">键盘：A W S E D F T G Y H U J K（右手区，也可鼠标点琴键）</span>
+</div>
+
+<script src="demo-data.js"></script>
+<script src="score-overlay.js"></script>
+<script src="score-timeline.js"></script>
+<script src="vector-score.js"></script>
+<script>
+"use strict";
+/* ============================================================
+ * Piano Visualizer — 88 键瀑布流钢琴 · MIDI 解析 / 播放 / 录制
+ * ============================================================ */
+
+/* ── 画风开关：洛可可 / 牛皮纸简笔画 ──────────────────────────
+   sketchMode 由顶部按钮切换，写入 localStorage，刷新后保持。
+   Canvas 各绘制函数读它走分支；CSS 由 body.sketch 覆盖。 */
+let sketchMode = false;
+try { sketchMode = localStorage.getItem("piano-sketch-mode") === "1"; } catch {}
+if (sketchMode) document.body.classList.add("sketch");
+const SKETCH = {
+  paper:   "#d8c39b",
+  paperHi: "#ecdcb9",
+  paperLo: "#c4a878",
+  ink:     "#4a3527",
+  inkSoft: "rgba(74,53,39,.55)",
+  pencil:  "rgba(74,53,39,.28)"
+};
+
+function toggleSketch(force) {
+  sketchMode = typeof force === "boolean" ? force : !sketchMode;
+  document.body.classList.toggle("sketch", sketchMode);
+  try { localStorage.setItem("piano-sketch-mode", sketchMode ? "1" : "0"); } catch {}
+  porcelainKeyCache.clear();          // 琴键贴图缓存按画风区分，必须清掉重画
+  pressedKeyTextures.clear();
+  const btn = document.getElementById("sketchBtn");
+  if (btn) {
+    btn.textContent = sketchMode ? "✦ 洛可可" : "✎ 简笔画";
+    btn.setAttribute("aria-pressed", String(sketchMode));
+    btn.title = sketchMode ? "切回洛可可丝绸风格" : "切换为牛皮纸简笔画风格";
+  }
+  window.dispatchEvent(new Event("resize"));
+  toast(sketchMode ? "✎ 已切换为牛皮纸简笔画" : "✦ 已切回洛可可风格");
+}
+
+/* 牛皮纸纤维纹理：一次性生成 256px 平铺块，避免每帧造噪点 */
+let sketchPaperTileCache = null;
+function sketchPaperTile() {
+  if (sketchPaperTileCache !== null) return sketchPaperTileCache;
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const t = c.getContext("2d");
+  t.fillStyle = SKETCH.paper; t.fillRect(0, 0, 256, 256);
+  let seed = 1337;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * 256, y = rnd() * 256, l = 2 + rnd() * 11;
+    t.strokeStyle = rnd() < .5 ? "rgba(90,64,40,.075)" : "rgba(255,246,222,.22)";
+    t.lineWidth = rnd() < .8 ? .6 : 1.2;
+    t.beginPath(); t.moveTo(x, y); t.lineTo(x + l, y + (rnd() - .5) * 2); t.stroke();
+  }
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 256, y = rnd() * 256, r = .6 + rnd() * 1.6;
+    t.fillStyle = "rgba(78,52,32,.10)";
+    t.beginPath(); t.arc(x, y, r, 0, Math.PI * 2); t.fill();
+  }
+  sketchPaperTileCache = c;
+  return c;
+}
+
+/* ─────────── MIDI 解析器（纯 JS，支持 format 0/1 + 速度变化 + running status） ─────────── */
+function parseMIDI(buf) {
+  const d = new Uint8Array(buf);
+  let p = 0;
+  const rd32 = () => (d[p++] << 24 | d[p++] << 16 | d[p++] << 8 | d[p++]) >>> 0;
+  const rd16 = () => d[p++] << 8 | d[p++];
+  const str4 = () => String.fromCharCode(d[p++], d[p++], d[p++], d[p++]);
+  function vlq() { let v = 0, b; do { b = d[p++]; v = (v << 7) | (b & 0x7f); } while (b & 0x80); return v; }
+
+  if (str4() !== "MThd") throw new Error("不是有效的 MIDI 文件（缺少 MThd 头）");
+  const hlen = rd32(); rd16(); const ntrk = rd16(); const div = rd16();
+  p += hlen - 6;
+
+  const tempos = [];          // [tick, microsecPerQuarter]
+  const rawNotes = [];        // [tick, midi, velocity, track]
+  let songName = "";
+
+  for (let t = 0; t < ntrk && p < d.length - 8; t++) {
+    if (str4() !== "MTrk") break;
+    const tlen = rd32(), end = p + tlen;
+    let tick = 0, run = 0;
+    const on = new Map();   // key: channel<<8|note -> [tick, vel]
+    while (p < end) {
+      tick += vlq();
+      let st = d[p];
+      if (st < 0x80) st = run; else { p++; if (st < 0xf0) run = st; }
+      if (st === 0xff) {
+        const mt = d[p++], ln = vlq();
+        if (mt === 0x51 && ln === 3) tempos.push([tick, d[p] << 16 | d[p + 1] << 8 | d[p + 2]]);
+        else if (mt === 0x03) songName = songName || new TextDecoder("latin1").decode(d.subarray(p, p + ln));
+        p += ln;
+      } else if (st === 0xf0 || st === 0xf7) {
+        p += vlq();
+      } else {
+        const cmd = st & 0xf0, ch = st & 0x0f;
+        if (cmd === 0x90 || cmd === 0x80 || cmd === 0xa0 || cmd === 0xb0 || cmd === 0xe0) {
+          const a = d[p++], b = d[p++];
+          if (cmd === 0x90 && b > 0) {
+            const k = ch << 8 | a;
+            // 同键重复触发（黑 MIDI 常见）：先把未关闭的音符按当前 tick 收尾，避免丢音
+            const prev = on.get(k);
+            if (prev !== undefined) { rawNotes.push([prev[0], a, prev[1], t, tick - prev[0]]); }
+            on.set(k, [tick, b]);
+          } else if (cmd === 0x90 || cmd === 0x80) {
+            const k = ch << 8 | a, o = on.get(k);
+            if (o !== undefined) { rawNotes.push([o[0], a, o[1], t, tick - o[0]]); on.delete(k); }
+          }
+        } else if (cmd === 0xc0 || cmd === 0xd0) p++;
+      }
+    }
+    // 轨道结束时仍未关闭的音符：按当前 tick 收尾，避免丢音
+    for (const [k, o] of on) rawNotes.push([o[0], k & 0xff, o[1], t, tick - o[0]]);
+    p = end;
+  }
+  if (!tempos.length) tempos.push([0, 500000]);
+  tempos.sort((a, b) => a[0] - b[0]);
+
+  /* tick → 秒（含速度变化） */
+  const tickToSec = (() => {
+    const segs = []; let acc = 0, lastTick = 0, us = tempos[0][1];
+    for (const [tk, u] of tempos) {
+      acc += (tk - lastTick) * us / div / 1e6;
+      segs.push([tk, acc, u]); lastTick = tk; us = u;
+    }
+    return tk => {
+      let lo = 0, hi = segs.length - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (segs[m][0] <= tk) lo = m; else hi = m - 1; }
+      const [s0, a0, u0] = segs[lo];
+      return a0 + (tk - s0) * u0 / div / 1e6;
+    };
+  })();
+
+  const notes = rawNotes.map(([tk, m, v, tr, durTk]) => ({
+    t: tickToSec(tk),
+    dur: Math.max(tickToSec(tk + durTk) - tickToSec(tk), 0.05),
+    midi: m, vel: v / 127, track: tr
+  })).sort((a, b) => a.t - b.t);
+
+  const duration = notes.length ? notes[notes.length - 1].t + notes[notes.length - 1].dur + 1 : 0;
+  const bpm = Math.round(60000000 / tempos[0][1]); // 微秒/四分音符 → BPM
+  let maxDur = 0;
+  for (const n of notes) if (n.dur > maxDur) maxDur = n.dur; // 最长音符时值：用于渲染尾部窗口
+  return { notes, duration, name: songName, bpm, maxDur };
+}
+
+/* 修正 Rush E 极限版开场文字的水平镜像：只改显示用的 displayMidi，不改音频 midi */
+function fixRushEText(parsed, title) {
+  if (!parsed || !parsed.notes.length) return;
+  const t = (title || "").toLowerCase();
+  const isRush = t.includes("rush");
+  const isImpossible = parsed.notes.length > 15000 || t.includes("impossible");
+  if (!isRush || !isImpossible) return;
+  const TEXT_END = 18; // 秒：开场像素文字大致范围
+  for (const n of parsed.notes) {
+    if (n.t < TEXT_END) n.displayMidi = 21 + 108 - n.midi;
+  }
+}
+
+/* ─────────── 音色预设：不同品牌风格的调音（雅马哈=明亮通透 / 斯坦威=温暖浑厚） ─────────── */
+const VOICINGS = {
+  yamaha: {
+    label: "雅马哈 C7（明亮通透）",
+    bass: -1.0, lowmid: -2.0, presence: 4.0, treble: 2.5,
+    cutoff: 13000, decayScale: 0.92, bright: 1.25, wet: 0.20
+  },
+  steinway: {
+    label: "斯坦威 D（温暖浑厚）",
+    bass: 2.5, lowmid: 1.2, presence: 0.8, treble: -2.5,
+    cutoff: 9000, decayScale: 1.10, bright: 0.92, wet: 0.26
+  },
+  soft: {
+    label: "柔和弱音（录音室）",
+    bass: 1.0, lowmid: 0.5, presence: -2.5, treble: -3.5,
+    cutoff: 5200, decayScale: 1.0, bright: 0.75, wet: 0.16
+  }
+};
+let currentVoicing = "yamaha";
+
+/* ─────────── 音频总线：压缩 → 音色 EQ → 干/湿（混响） → 主输出 ─────────── */
+const AudioEngine = {
+  ctx: null, bus: null, comp: null, master: null, mediaDest: null,
+  dry: null, wetSend: null, convolver: null,
+  eq: { hp: null, bass: null, lowmid: null, presence: null, treble: null },
+  active: new Set(), voiceCount: 0, MAX_VOICES: 72,
+
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = this.ctx = new AC();
+
+    this.bus = ctx.createGain(); this.bus.gain.value = 1;
+    this.comp = ctx.createDynamicsCompressor();
+    this.comp.threshold.value = -16; this.comp.ratio.value = 3.5;
+    this.comp.attack.value = 0.004; this.comp.release.value = 0.22;
+
+    // 音色 EQ 链：高通 → 低频 → 中低 → 表现力（2~4k） → 高频
+    const mk = (type, freq, gain, q) => {
+      const n = ctx.createBiquadFilter();
+      n.type = type; n.frequency.value = freq; n.gain.value = gain;
+      if (q !== undefined) n.Q.value = q;
+      return n;
+    };
+    this.eq.hp = mk("highpass", 32, 0, 0.7);
+    this.eq.bass = mk("peaking", 110, 0, 0.9);
+    this.eq.lowmid = mk("peaking", 260, 0, 0.9);
+    this.eq.presence = mk("peaking", 3200, 0, 1.1);
+    this.eq.treble = mk("highshelf", 7000, 0);
+
+    this.master = ctx.createGain(); this.master.gain.value = 0.8;
+    this.mediaDest = ctx.createMediaStreamDestination();
+
+    // 混响（程序生成音乐厅脉冲响应）
+    this.convolver = ctx.createConvolver();
+    this.convolver.buffer = this.makeIR(2.1, 2.6);
+    this.dry = ctx.createGain(); this.dry.gain.value = 1;
+    this.wetSend = ctx.createGain(); this.wetSend.gain.value = 0.2;
+
+    this.bus.connect(this.comp);
+    this.comp.connect(this.eq.hp);
+    this.eq.hp.connect(this.eq.bass);
+    this.eq.bass.connect(this.eq.lowmid);
+    this.eq.lowmid.connect(this.eq.presence);
+    this.eq.presence.connect(this.eq.treble);
+
+    this.eq.treble.connect(this.dry);
+    this.eq.treble.connect(this.wetSend);
+    this.wetSend.connect(this.convolver);
+    this.convolver.connect(this.master);
+    this.dry.connect(this.master);
+
+    this.master.connect(ctx.destination);
+    this.master.connect(this.mediaDest); // 供录制使用
+    this.setVoicing(currentVoicing);
+  },
+
+  /** 程序生成音乐厅混响脉冲响应 */
+  makeIR(seconds, decay) {
+    const ctx = this.ctx, rate = ctx.sampleRate, len = Math.floor(rate * seconds);
+    const buf = ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        // 早期反射 + 指数衰减噪声尾
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * (i < rate * 0.012 ? 0.35 : 1);
+      }
+    }
+    return buf;
+  },
+
+  setVoicing(key) {
+    const v = VOICINGS[key]; if (!v || !this.ctx) return;
+    currentVoicing = key;
+    const t = this.ctx.currentTime;
+    this.eq.bass.gain.setTargetAtTime(v.bass, t, 0.02);
+    this.eq.lowmid.gain.setTargetAtTime(v.lowmid, t, 0.02);
+    this.eq.presence.gain.setTargetAtTime(v.presence, t, 0.02);
+    this.eq.treble.gain.setTargetAtTime(v.treble, t, 0.02);
+    this.wetSend.gain.setTargetAtTime(v.wet, t, 0.05);
+  },
+  setWet(w) { if (this.wetSend) this.wetSend.gain.setTargetAtTime(w, this.ctx.currentTime, 0.05); },
+  resume() { if (this.ctx && this.ctx.state === "suspended") this.ctx.resume(); },
+  setVolume(v) { if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02); },
+
+  /** 登记一个发声体，便于统一停止 */
+  track(node, gain) {
+    this.active.add(node); this.voiceCount++;
+    node.onended = () => {
+      this.active.delete(node);
+      this.voiceCount = Math.max(0, this.voiceCount - 1); // 防止计数变负导致复音上限失效
+      try { gain.disconnect(); } catch (e) {}
+    };
+  },
+  stopAll() {
+    // 先摘掉回调再停止：否则残留的 onended 会把计数减成负数，
+    // 使 MAX_VOICES 上限失效 → 节点无限增加 → 页面卡死（Rush E 密集段必现）
+    for (const s of this.active) {
+      try { s.onended = null; s.stop(0); } catch (e) {}
+    }
+    this.active.clear();
+    this.voiceCount = 0;
+  }
+};
+
+/* ─────────── 钢琴采样器 ───────────
+ * 两套音源可选：
+ *   hifi  —— Salamander 三角钢琴，30 个采样（每 3 个半音一个），单采样保真度高，最大变调仅 ±1.5 半音
+ *   full88 —— MusyngKite，88 个采样（每个键一个独立采样，零变调），单采样较短
+ * 本地目录优先，缺失时回退 CDN，再回退内置合成器
+ */
+const SAMPLE_NOTES = ["A0","C1","Ds1","Fs1","A1","C2","Ds2","Fs2","A2","C3","Ds3","Fs3","A3",
+                      "C4","Ds4","Fs4","A4","C5","Ds5","Fs5","A5","C6","Ds6","Fs6","A6","C7","Ds7","Fs7","A7","C8"];
+const SAMPLE_MIDI = SAMPLE_NOTES.map((n, i) => 21 + i * 3); // A0=21 起，每 3 个半音一个采样
+
+const SAMPLE_SETS = {
+  hifi: { label: "高保真 30 采样（推荐）", dir: null, cdn: "https://tonejs.github.io/audio/salamander/", list: SAMPLE_NOTES, midis: SAMPLE_MIDI, perKey: false },
+  full88: { label: "全 88 键独立采样", dir: "samples88/", cdn: null, list: null, midis: null, perKey: true }
+};
+
+const Piano = {
+  /** 每个音高对应的 {buf, rate} 查表（128 项），加载后建立 */
+  table: new Array(128).fill(null),
+  currentSet: null, ready: false, loading: false, failed: false, baseUrl: null,
+  pedal: true, // 延音踏板：让音符自然衰减，而不是按时值硬切
+
+  fileFor(set, midi) {
+    return set.perKey ? (midi + ".mp3") : (SAMPLE_NOTES[Math.round((midi - 21) / 3)] + ".mp3");
+  },
+
+  async load(setKey) {
+    setKey = setKey || "hifi";
+    if (this.loading) return;
+    const set = SAMPLE_SETS[setKey];
+    if (!set) return;
+    if (this.ready && this.currentSet === setKey) return;
+    this.loading = true;
+    AudioEngine.init();
+    const ctx = AudioEngine.ctx;
+    const list = set.perKey
+      ? Array.from({ length: 88 }, (_, i) => 21 + i)
+      : set.list;
+
+    // 探测可用来源（本地优先，其次 CDN）
+    let base = null;
+    const probeName = set.perKey ? "60.mp3" : "C4.mp3";
+    for (const cand of [set.dir, set.cdn]) {
+      if (!cand) continue;
+      try {
+        const r = await fetch(cand + probeName);
+        if (r.ok) { base = cand; break; }
+      } catch (e) { /* 尝试下一个 */ }
+    }
+    if (!base) {
+      this.loading = false;
+      toast("⚠️ 「" + set.label + "」采样不可用（需与 samples 目录同放），已用合成音色");
+      if (setKey === "hifi") { this.failed = true; }
+      return;
+    }
+
+    const table = new Array(128).fill(null);
+    let loaded = 0;
+    for (let i = 0; i < list.length; i++) {
+      const midi = set.perKey ? list[i] : set.midis[i];
+      const fname = set.perKey ? (midi + ".mp3") : (list[i] + ".mp3");
+      try {
+        const res = await fetch(base + fname);
+        if (!res.ok) continue;
+        const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+        if (set.perKey) {
+          table[midi] = { buf, rate: 1 };
+        } else {
+          // 该采样负责 ±1.5 半音范围内的音高
+          const lo = Math.max(21, midi - 1), hi = Math.min(108, midi + 2);
+          for (let m = lo; m <= hi; m++) {
+            if (!table[m] || Math.abs(m - midi) < Math.abs(m - (table[m].srcMidi ?? 999))) {
+              table[m] = { buf, rate: Math.pow(2, (m - midi) / 12), srcMidi: midi };
+            }
+          }
+        }
+        loaded++;
+      } catch (e) { /* 单个失败跳过 */ }
+    }
+
+    this.loading = false;
+    if (loaded > (set.perKey ? 60 : 20)) {
+      this.table = table;
+      this.currentSet = setKey;
+      this.ready = true;
+      this.baseUrl = base;
+      this.failed = false;
+      toast(`🎹 ${set.label} 已就绪（${loaded} 个采样${set.perKey ? "，每键独立" : ""}）`);
+    } else {
+      toast("⚠️ 采样解码失败，已回退到合成音色");
+      if (setKey === "hifi") this.failed = true;
+    }
+  },
+
+  /** 用采样播放一个音符 */
+  play(midi, vel, when, dur) {
+    if (AudioEngine.voiceCount >= AudioEngine.MAX_VOICES) return false;
+    const e = this.table[midi];
+    if (!e) return false;
+    const ctx = AudioEngine.ctx;
+    const v = VOICINGS[currentVoicing];
+
+    const src = ctx.createBufferSource();
+    src.buffer = e.buf;
+    src.playbackRate.value = e.rate;
+
+    const g = ctx.createGain();
+    const flt = ctx.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.value = Math.min(v.cutoff * (0.45 + vel * 0.62), 18000); // 力度越大越亮
+    flt.Q.value = 0.4;
+
+    // 音符力度：低音区略响，符合钢琴实际响应
+    const peak = 0.85 * Math.pow(vel, 1.3) * (0.62 + 0.38 * (1 - (midi - 21) / 87));
+    // 踏板踩下时让音自然延续（真实钢琴踩踏板的效果），否则按时值收尾
+    const hold = this.pedal
+      ? Math.max(dur, 0.45) * v.decayScale + (midi < 48 ? 1.1 : midi < 72 ? 0.6 : 0.25)
+      : Math.max(dur, 0.22) * v.decayScale + (midi < 48 ? 0.45 : midi < 72 ? 0.2 : 0.05);
+    const release = this.pedal ? 0.32 : 0.18;
+
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(peak, when + 0.004);
+    g.gain.setValueAtTime(peak, when + hold);
+    g.gain.exponentialRampToValueAtTime(0.0008, when + hold + release); // 制音器落下
+
+    src.connect(flt); flt.connect(g); g.connect(AudioEngine.bus);
+    src.start(when);
+    src.stop(when + hold + release + 0.05);
+    AudioEngine.track(src, g);
+    return true;
+  }
+};
+
+/* ─────────── 兜底合成器（采样不可用时使用：加法合成 + 击弦噪声） ─────────── */
+const Synth = {
+  waves: null,
+  buildWaves(ctx) {
+    if (this.waves) return;
+    // 钢琴典型谐波结构（基频最强，高次逐渐衰减）
+    const amps = [0, 1, 0.48, 0.32, 0.20, 0.13, 0.085, 0.055, 0.035, 0.022, 0.014, 0.009];
+    const real = new Float32Array(amps.length), imag = new Float32Array(amps.length);
+    for (let i = 1; i < amps.length; i++) imag[i] = amps[i];
+    this.waves = { bright: ctx.createPeriodicWave(real, imag, { disableNormalization: false }) };
+  },
+  play(midi, vel, when, dur) {
+    if (AudioEngine.voiceCount >= AudioEngine.MAX_VOICES) return false;
+    const ctx = AudioEngine.ctx;
+    this.buildWaves(ctx);
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    const g = ctx.createGain(), flt = ctx.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.value = Math.min(f * 6 * (0.5 + vel), 12000);
+    flt.Q.value = 0.5;
+
+    const decay = Math.min(Math.max(dur + 0.4, 1.0), 4.5) * (1.3 - (midi - 21) / 108 * 0.75);
+    const peak = 0.30 * Math.pow(vel, 1.2);
+
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(peak, when + 0.004);
+    g.gain.exponentialRampToValueAtTime(peak * 0.30, when + Math.min(0.5, decay * 0.4));
+    g.gain.exponentialRampToValueAtTime(0.0006, when + decay);
+
+    const o = ctx.createOscillator();
+    o.setPeriodicWave(this.waves.bright);
+    o.frequency.value = f;
+    o.detune.value = (Math.random() - 0.5) * 4;
+
+    // 击弦瞬态噪声（钢琴的"锤感"）
+    const nb = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.03), ctx.sampleRate);
+    const nd = nb.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / nd.length, 3);
+    const noise = ctx.createBufferSource(); noise.buffer = nb;
+    const nf = ctx.createBiquadFilter(); nf.type = "bandpass"; nf.frequency.value = f * 3; nf.Q.value = 1.2;
+    const ng = ctx.createGain(); ng.gain.value = 0.10 * vel;
+
+    o.connect(g); noise.connect(nf); nf.connect(ng); ng.connect(g);
+    g.connect(flt); flt.connect(AudioEngine.bus);
+
+    const stopAt = when + decay + 0.05;
+    o.start(when); o.stop(stopAt);
+    noise.start(when); noise.stop(when + 0.03);
+    AudioEngine.track(o, g);
+    return true;
+  }
+};
+
+/** 统一入口：优先真实采样，未就绪时用合成音色 */
+function playPianoNote(midi, vel, when, dur) {
+  if (document.getElementById('sourceSel').value === 'hifi' && Piano.ready && !Piano.failed) {
+    if (Piano.play(midi, vel, when, dur)) return true;
+  }
+  return Synth.play(midi, vel, when, dur);
+}
+
+/* ─────────── 视觉渲染 ─────────── */
+const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const LOW = 21, HIGH = 108, NKEYS = 88;
+/* 有谱面手部标记时按声部分色；未标记曲目仍按音高近似：实测 S≈31~34%，与洛可可参考稿同档，色相不动 */
+const LH_PALETTE = [["#94afe0", "#e3ebfc"]];
+const RH_PALETTE = [["#e7a0b2", "#ffe3ec"]];
+const LOW_MIDI = 60; // C4 作为左右手近似分界线
+function noteIsLeft(note) {
+  return note.hand ? note.hand === "left" : note.midi < LOW_MIDI;
+}
+function noteColor(midi, track = 0, hand = null) {
+  const isLeft = hand ? hand === "left" : midi < LOW_MIDI;
+  const palette = isLeft ? LH_PALETTE : RH_PALETTE;
+  // 同一声部内用 track 取色，增加层次感；同时用 midi 做微小色相偏移
+  const idx = (Math.abs(track) + Math.floor((midi % 12) / 3)) % palette.length;
+  return palette[idx];
+}
+function trackColor(tr) {
+  // 兼容旧调用：按 track 映射到对应调色板（默认右手色）
+  return noteColor(LOW_MIDI + 12, tr);
+}
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+function blendColor(base, tint, alpha) {
+  // 把 tint 叠到 base 上，alpha 为 tint 权重
+  const b = parseInt(base.slice(1), 16);
+  const t = parseInt(tint.slice(1), 16);
+  const br = b >> 16 & 255, bg = b >> 8 & 255, bb = b & 255;
+  const tr = t >> 16 & 255, tg = t >> 8 & 255, tb = t & 255;
+  const r = Math.round(br + (tr - br) * alpha);
+  const g = Math.round(bg + (tg - bg) * alpha);
+  const b_ = Math.round(bb + (tb - bb) * alpha);
+  return `rgb(${r},${g},${b_})`;
+}
+
+const canvas = document.getElementById("stage");
+const g2d = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+/* keyGeo 必须在 resize() 之前声明：resize() 会调用 syncSalonFrame()，
+   若此处仍处 TDZ，let 的读取会抛错并中断整个主脚本（曲库 0 首、画布空白）。 */
+let keyGeo = null;
+
+/* lockRes：录制时锁定的输出分辨率 {w,h}；null = 跟随窗口。
+   默认 1920×903（2.13:1 宽屏），与用户给的参考画幅一致。 */
+let lockRes = null;
+
+function resize() {
+  if (lockRes) {
+    /* 锁定模式：画布像素 = 目标分辨率，CSS 尺寸按窗口等比缩放并居中
+       → 画面按锁定比例重新布局，无拉伸；录制输出即所见 */
+    const ar = lockRes.w / lockRes.h;
+    let cw = window.innerWidth, ch = window.innerHeight;
+    if (cw / ch > ar) cw = ch * ar; else ch = cw / ar;
+    W = lockRes.w; H = lockRes.h; DPR = 1;
+    canvas.width = lockRes.w; canvas.height = lockRes.h;
+    canvas.style.width = Math.round(cw) + "px";
+    canvas.style.height = Math.round(ch) + "px";
+    canvas.style.margin = "auto";
+    canvas.style.background = "#04060e";
+    g2d.setTransform(1, 0, 0, 1, 0, 0);
+  } else {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + "px"; canvas.style.height = H + "px";
+    canvas.style.margin = "0";
+    canvas.style.background = "";
+    g2d.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  // 录制锁定分辨率或窗口缩放后，CSS 金框需按新的 canvas 显示矩形重新对齐
+  syncSalonFrame();
+}
+window.addEventListener("resize", resize); resize();
+
+/* 键盘几何：88 键 = 52 白键（keyGeo 已在上方 W/H 处声明） */
+/* 底部三件套（CSS 金框 .salonFrame / 播放器 #transport / 设置面板 #controls）
+   原本各自写死 vh：金框 top:71.5vh+18vh、播放器 height:9.6vh 贴屏幕底、
+   面板 bottom:10.6vh。而 canvas 键盘底是 keyY+kbH = H*.885，
+   播放器顶算出来是 H*.904，中间漏出 H*.019（约 11px）的画布背景和花藤带，
+   看起来就是"钢琴和播放器之间有一道空隙"。录制锁定分辨率时 vh/vw 与画布
+   逻辑像素更会彻底错位。这里统一由 canvas 实际显示矩形算出键盘底线，
+   让金框底边 = 播放器顶边 = 设置面板底边，三者共用同一套几何。 */
+function syncSalonFrame(){
+  if(!keyGeo||!W||!H)return;
+  const r=canvas.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  const sx=r.width/W, sy=r.height/H;
+  const keyTop=r.top+keyGeo.keyY*sy;
+  const keyBot=r.top+(keyGeo.keyY+keyGeo.kbH)*sy;
+  const dockH=Math.max(0,window.innerHeight-keyBot);   // 键盘底到视口底 = 播放器高度
+
+  const f=document.querySelector('.salonFrame');
+  if(f){
+    f.style.left=r.left+'px';
+    f.style.right='auto';
+    f.style.top=keyTop+'px';
+    f.style.width=(keyGeo.keyW*sx)+'px';
+    f.style.height=(keyGeo.kbH*sy)+'px';
+  }
+  const t=document.getElementById('transport');
+  if(t){
+    t.style.top=keyBot+'px';          // 播放器顶边直接压在金框底边上
+    t.style.bottom='auto';
+    t.style.height=dockH+'px';
+    // 金框下沿本身已有双线，播放器自带的 border-top 会再叠第三条，去掉才不留缝
+    t.style.borderTop='0';
+  }
+  const c=document.getElementById('controls');
+  if(c)c.style.bottom=dockH+'px';     // 设置面板底边跟着播放器顶边，避免悬空或盖住播放器
+}
+function buildKeys() {
+  const kbH = H * .17;
+  const panelOpen = !document.body.classList.contains('controls-collapsed');
+  const keyW = panelOpen ? W * (W > 800 ? .7865 : .58) : W;
+  const ww = keyW / 52, bw = ww * 0.62, bh = kbH * 0.62;
+  const whites = [], blacks = [];
+  let wi = 0;
+  const blackAfter = { 0: 1, 2: 3, 4: -1, 5: 6, 7: 8, 9: 10, 11: -1 }; // C D E F G A B → 后随黑键
+  for (let m = LOW; m <= HIGH; m++) {
+    const pc = m % 12;
+    if ([0, 2, 4, 5, 7, 9, 11].includes(pc)) {
+      whites.push({ midi: m, x: wi * ww, w: ww, pc });
+      wi++;
+    } else {
+      const pcBlack = pc;
+      blacks.push({ midi: m, pc: pcBlack });
+    }
+  }
+  // 黑键位置：夹在相邻白键之间
+  for (const b of blacks) {
+    const idx = whites.findIndex(w => w.midi > b.midi);
+    const left = whites[idx - 1];
+    b.x = left.x + left.w - bw / 2;
+    b.w = bw;
+  }
+  keyGeo = { kbH, ww, whites, blacks, keyW, keyY: H * .715 };
+  syncSalonFrame();   // CSS 金框跟随本次几何，面板收起 / 窗口缩放 / 录制锁分辨率都同步
+
+  /* 音高 → 琴键几何的查表（避免每帧对每个音符做线性查找） */
+  NOTE_GEO = new Array(128).fill(null);
+  for (const w of whites) NOTE_GEO[w.midi] = { x: w.x, w: w.w, isBlack: false };
+  for (const b of blacks) NOTE_GEO[b.midi] = { x: b.x, w: b.w, isBlack: true };
+}
+let NOTE_GEO = new Array(128).fill(null);
+buildKeys();
+window.addEventListener("resize", buildKeys);
+
+/* 星空：远景恒星（带视差微动 + 闪烁） */
+const stars = [];
+function buildStars() {
+  stars.length = 0;
+  const n = Math.round(W * H / 9000);
+  for (let i = 0; i < n; i++) {
+    stars.push({
+      x: Math.random() * W, y: Math.random() * H,
+      r: Math.random() < 0.85 ? Math.random() * 0.9 + 0.3 : Math.random() * 1.6 + 0.9,
+      a: 0.35 + Math.random() * 0.65,
+      tw: Math.random() * Math.PI * 2,
+      sp: 0.4 + Math.random() * 1.6,
+      hue: Math.random() < 0.75 ? 210 : (Math.random() < 0.5 ? 265 : 190)
+    });
+  }
+}
+buildStars();
+window.addEventListener("resize", buildStars);
+
+/* 近景星尘（缓慢上浮的小颗粒） */
+const particles = [];
+let shooting = null;
+function spawnAmbient() {
+  if (particles.length > 80) return;
+  particles.push({
+    x: Math.random() * W, y: H + 10,
+    vx: (Math.random() - 0.5) * 0.22, vy: -(0.18 + Math.random() * 0.42),
+    r: 0.6 + Math.random() * 1.9, life: 1,
+    hue: 190 + Math.random() * 85, tw: Math.random() * Math.PI * 2
+  });
+}
+const bursts = [];
+function spawnBurst(x, y, color, n, vel = 0.8) {
+  // 增强版火花：主要向上炸开，带重力下落与白热核心；力度越大越多越快
+  const count = Math.max(3, Math.min(20, n | 0));
+  for (let i = 0; i < count && bursts.length < 360; i++) {
+    const a = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7; // 偏上方向
+    const sp = (1.0 + Math.random() * 3.0) * (0.7 + vel * 0.7);
+    bursts.push({
+      x, y, px: x, py: y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp - 1.1,
+      r: 1.1 + Math.random() * 2.4,
+      color,
+      life: 1,
+      decay: 0.014 + Math.random() * 0.016
+    });
+  }
+}
+
+/* 背景涟漪：击键时在背景产生扩散圆环 */
+const ripples = [];
+function spawnRipple(x, y, color, durationSec = 0.3) {
+  if (ripples.length > 40) return;
+  // 涟漪扩散范围与音符长度成正比：长音大圈，短音小圈。
+  // durationSec * FILL_SPEED 就是该音符的条长 hBar。整体半径缩小一半：系数 0.55→0.275。
+  // 长音大圈再收小：上限 110→70、系数 0.275→0.22，短音下限保持 14。
+  const baseR = Math.min(70, Math.max(14, durationSec * FILL_SPEED * 0.22));
+  const maxR = baseR + Math.random() * baseR * 0.3;
+  ripples.push({ x, y, r: 2, color, life: 1, maxR });
+}
+
+/* 撞击特效状态：音符碰撞琴键瞬间的扩散光环 + 冲击波、琴键下压、命中去重 */
+const impactFx = [];                 // {x,w,y,color,c2,t0,dur,vel}
+const keyPress = new Map();         // midi -> {start,dur,vel,color}
+const hitSet = new Set();           // 去重：每个音符只触发一次撞击特效
+
+/* 按键高亮状态 */
+const litKeys = new Map(); // midi -> {until, color}
+const preLitKeys = new Map(); // midi -> {until, color, intensity}
+const beamCache = new Map(); // 光柱渐变按颜色缓存（避免每帧新建渐变）
+let beamCacheFor = "";
+
+/* ─────────── 练习模式 + 输入层：让没有 MIDI 键盘的人也能跟着弹 ─────────── */
+function handOf(midi) { return midi >= 60 ? "right" : "left"; }
+
+const practice = {
+  waitMode: false,
+  handMode: "both",
+  loopOn: false,
+  loopA: null,
+  loopB: null,
+  metronome: false,
+  showNames: false,
+  waitTarget: 0,
+  waitGroupIdx: new Set(),       // 当前等待音组在 song.notes 中的下标集合
+  noteFeedback: new Map(),       // idx -> 'ok' | 'miss'
+  missFlash: new Map(),        // midi -> untilMs
+  groupNotes: [],              // 当前等待音组的 midi 数组
+  resetForNewSong() {
+    this.waitGroupIdx.clear();
+    this.noteFeedback.clear();
+    this.missFlash.clear();
+    this.waitTarget = 0;
+    this.groupNotes = [];
+  }
+};
+
+/* 电脑键盘 → MIDI：A 行覆盖 C4~C5 约 1.5 八度；鼠标可点全键盘 */
+const KEY_MAP = { a: 60, w: 61, s: 62, e: 63, d: 64, f: 65, t: 66, g: 67, y: 68, h: 69, u: 70, j: 71, k: 72 };
+const KEY_LABEL = {};
+for (const [k, m] of Object.entries(KEY_MAP)) KEY_LABEL[m] = k.toUpperCase();
+const downKeys = new Set();
+
+/* ─────────── 播放器状态机 ─────────── */
+// 下落拖尾（运动模糊感）按曲风开启：流行类才有，古典 / 动漫 / 未分类保持干净
+const TRAIL_CATS = new Set(["pop"]);
+
+const Player = {
+  song: null, title: "窗边练习曲", category: "default",
+  playing: false, playhead: 0,
+  startCtx: 0, startPlayhead: 0, nextIdx: 0,
+  speed: 1, volume: 0.8,
+  recording: false, recorder: null, chunks: [], recStopTimer: null,
+
+  load(parsed, title, category) {
+    this.stop();
+    this.song = parsed;
+    this.playhead = 0;
+    this.title = title;
+    this.category = category || "default";
+    ScoreOverlay.bindSong(parsed, title);
+    // 按曲子 BPM 设定下落速度：每拍像素恒定，BPM 高则落得快、低则落得慢
+    FILL_SPEED = (parsed && parsed.bpm) ? PX_PER_BEAT * parsed.bpm / 60 : PX_PER_BEAT * 100 / 60;
+    fixRushEText(parsed, title);
+    document.getElementById("songTitle").textContent = title;
+    document.getElementById("songSub").textContent =
+      `${parsed.notes.length.toLocaleString()} 个音符 · 时长 ${fmtTime(parsed.duration)}`;
+    // 重置练习模式分组（换曲不串台）
+    practice.waitGroupIdx.clear(); practice.noteFeedback.clear(); practice.missFlash.clear();
+    this.nextBeatTime = null;
+  },
+  rebase() {
+    AudioEngine.resume();
+    this.startCtx = AudioEngine.ctx.currentTime;
+    this.startPlayhead = this.playhead;
+    // 二分查找下一个音符索引
+    const t = this.playhead;
+    let lo = 0, hi = this.song.notes.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (this.song.notes[m].t < t) lo = m + 1; else hi = m; }
+    this.nextIdx = lo;
+  },
+  play() {
+    if (!this.song || this.playing) return;
+    AudioEngine.init(); AudioEngine.resume();
+    if (!Piano.ready && !Piano.failed && document.getElementById("sourceSel").value === "hifi") Piano.load(); // 首次播放时加载真实钢琴采样
+    this.playing = true;
+    hitSet.clear(); impactFx.length = 0; keyPress.clear(); // 重置撞击特效状态
+    this.rebase();
+    playBtn.textContent = "⏸ 暂停";
+  },
+  pause() {
+    if (!this.playing) return;
+    this.playing = false;
+    AudioEngine.stopAll();
+    playBtn.textContent = "▶ 播放";
+  },
+  stop() {
+    this.pause();
+    if (this.song) this.playhead = 0;
+    keyPress.clear(); // 松开残留的琴键下压
+  },
+  seek(t) {
+    const wasPlaying = this.playing;
+    this.pause();
+    this.playhead = Math.max(0, Math.min(t, this.song ? this.song.duration : 0));
+    if (wasPlaying) this.play();
+  },
+  setSpeed(s) {
+    const wasPlaying = this.playing;
+    if (this.playing) this.pause();
+    this.speed = s;
+    if (wasPlaying) this.play();
+  },
+
+  /* 每帧调度音频 + 推进播放头 */
+  tick() {
+    if (!this.playing || !this.song) return;
+    const ctx = AudioEngine.ctx;
+    const now = ctx.currentTime;
+
+    // ── 练习模式（Wait Mode）：播放头停在下一个待弹音组，等用户按键 ──
+    if (practice.waitMode) {
+      this._scheduleWait(now);
+      this.playhead = practice.waitTarget;
+      if (practice.waitTarget >= this.song.duration - 0.001) {
+        this.playing = false; playBtn.textContent = "▶ 播放";
+        if (this.recording) setTimeout(() => this.stopRecording(), 1200);
+      }
+      return;
+    }
+
+    this.playhead = this.startPlayhead + (now - this.startCtx) * this.speed;
+
+    // ── 节拍器 ──
+    if (practice.metronome) this._metronome(now);
+
+    const LOOK = 0.18, notes = this.song.notes;
+    let scheduled = 0;
+    while (this.nextIdx < notes.length) {
+      const n = notes[this.nextIdx];
+      const when = this.startCtx + (n.t - this.startPlayhead) / this.speed;
+      if (when > now + LOOK) break;
+      if (when >= now - 0.05 && scheduled < 48) {   // 每帧最多排期 48 个音，避免节点创建尖峰
+        if (playPianoNote(n.midi, n.vel, Math.max(when, now), n.dur / this.speed)) {
+          scheduled++;
+          const drawMidi = n.displayMidi ?? n.midi;
+          const [mainColor] = noteColor(n.midi, n.track, n.hand);
+          litKeys.set(drawMidi, { until: performance.now() + Math.max(120, n.dur / this.speed * 1000), color: mainColor });
+        }
+      }
+      this.nextIdx++;
+    }
+
+    // ── A-B 段落循环（无论 A/B 谁先设，都取 [小, 大] 区间） ──
+    if (practice.loopOn && practice.loopA != null && practice.loopB != null) {
+      const la = Math.min(practice.loopA, practice.loopB), lb = Math.max(practice.loopA, practice.loopB);
+      if (this.playhead >= lb) { this.seek(la); return; }
+    }
+
+    if (this.playhead >= this.song.duration) {
+      this.playing = false;
+      playBtn.textContent = "▶ 播放";
+      this.playhead = this.song.duration;
+      if (this.recording) setTimeout(() => this.stopRecording(), 1200);
+    }
+  },
+  /* 练习模式：仅自动伴奏非练习手，练习手等待输入 */
+  _scheduleWait(now) {
+    const notes = this.song.notes, LOOK = 0.18;
+    let scheduled = 0;
+    while (this.nextIdx < notes.length) {
+      const n = notes[this.nextIdx];
+      const when = this.startCtx + (n.t - this.startPlayhead) / this.speed;
+      if (when > now + LOOK) break;
+      const isPractice = (practice.handMode === 'both') || handOf(n.midi) === practice.handMode;
+      if (!isPractice) {
+        if (when >= now - 0.05 && scheduled < 48) {
+          if (playPianoNote(n.midi, n.vel, Math.max(when, now), n.dur / this.speed)) {
+            scheduled++;
+            const drawMidi = n.displayMidi ?? n.midi;
+            const [mainColor] = noteColor(n.midi, n.track, n.hand);
+            litKeys.set(drawMidi, { until: performance.now() + Math.max(120, n.dur / this.speed * 1000), color: mainColor });
+          }
+        }
+      }
+      this.nextIdx++;
+    }
+  },
+  _metronome(now) {
+    if (this._beatInt == null) this._beatInt = 60 / (Math.max(40, this.song.bpm || 100) * this.speed);
+    if (this.nextBeatTime == null) this.nextBeatTime = this.startCtx;
+    const LOOK = 0.2;
+    while (this.nextBeatTime <= now + LOOK) {
+      if (this.nextBeatTime >= now - 0.05) this._click(this.nextBeatTime, (this.beatCount % 4) === 0);
+      this.nextBeatTime += this._beatInt;
+      this.beatCount++;
+    }
+  },
+  _click(when, accent) {
+    const ctx = AudioEngine.ctx, o = ctx.createOscillator(), gn = ctx.createGain();
+    o.type = 'square'; o.frequency.value = accent ? 1500 : 1000;
+    gn.gain.setValueAtTime(0.0001, when);
+    gn.gain.exponentialRampToValueAtTime(accent ? 0.22 : 0.14, when + 0.001);
+    gn.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+    o.connect(gn).connect(ctx.destination); o.start(when); o.stop(when + 0.06);
+  }
+};
+
+/* ─────────── 歌单（localStorage 持久化）：自动收录曾加载 / 导入的所有曲子 ─────────── */
+
+/* 本地曲库清单：把 .mid 文件放进项目根目录的 midis/ 子目录，
+   然后运行 `python regen_library.py` 自动把缺失文件补进 midis/index.json。
+   部署后所有用户首次打开站点时都会自动看到这里登记的所有曲目；
+   文件已下载即可播放，未下载则歌单显示"📥 待下载"，刷新即可同步。 */
+const BUILTIN_MIDIS = [];
+
+/* 分类 → emoji */
+const CAT_ICON = {
+  classical: "🎹", synthesia: "🎮", pop: "🎧", anime: "🌸",
+  movie: "🎬", christmas: "🎄", default: "🎵"
+};
+
+/* 通过 midis/index.json 或服务器目录列表自动发现磁盘上有哪些 .mid 文件；
+   没抓到的文件显示「📥 待下载」但仍占位，方便用户一键 track 进度。 */
+async function loadBuiltinLibrary({ silent = false } = {}) {
+  // 0. 缓存：如果本次会话刚加载过且 < 60s，直接复用
+  if (_libCache && Date.now() - _libCache.ts < 60000) {
+    return _libCache.entries;
+  }
+
+  let manifest = null;
+  // 1. 优先读 midis/index.json（含标题/作曲家/分类元数据）
+  try {
+    const r = await fetch("midis/index.json", { cache: "no-cache" });
+    if (r.ok) {
+      const data = await r.json();
+      if (Array.isArray(data) && data.length) manifest = data;
+    }
+  } catch (e) {}
+
+  // 2. 退路：抓服务器目录列表（http.server 启用的情况下；多数 CDN 不支持）
+  if (!manifest) {
+    try {
+      const r = await fetch("midis/", { cache: "no-cache" });
+      const html = await r.text();
+      const files = [...html.matchAll(/href="([^"\?]+\.mid(?:i)?)"/g)].map(m => "midis/" + m[1]);
+      if (files.length) manifest = files.map(file => {
+        const fallback = BUILTIN_MIDIS.find(x => x.file === file) || {};
+        const name = file.split("/").pop().replace(/\.mid(i)?$/i, "");
+        return {
+          file,
+          title: fallback.title || name.replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
+          composer: fallback.composer || "",
+          category: fallback.category || "default"
+        };
+      });
+    } catch (e) {}
+  }
+
+  // 3. 兜底：用硬编码 BUILTIN_MIDIS
+  if (!manifest) manifest = BUILTIN_MIDIS;
+
+  // 4. 跑每一项：能 fetch 到就 add 到歌单；fetch 失败仍登记占位（available=false）便于追踪
+  const entries = [];
+  const before = new Set(Playlist.items.filter(x => x.file).map(x => x.file));
+  await Promise.all(manifest.map(async item => {
+    const file = item.file;
+    if (!file || !file.endsWith(".mid") && !file.endsWith(".midi")) return;
+    let parsed = null, b64 = null;
+    try {
+      const res = await fetch(file, { cache: "no-cache" });
+      if (res.ok) {
+        const buf = await res.arrayBuffer();
+        parsed = parseMIDI(buf);
+        b64 = arrayBufferToBase64(buf);
+      }
+    } catch (e) {}
+    const entry = {
+      file,
+      title:    item.title    || file.split("/").pop(),
+      subtitle: item.subtitle || "",
+      composer: item.composer || "",
+      category: item.category || "default",
+      available: !!parsed,
+      parsed, b64
+    };
+    entries.push(entry);
+    // 只对已可用项 sync 到歌单（falsy parsed 时 add 会直接 return，不污染歌单）
+    if (parsed) Playlist.add(parsed, entry.title, b64, file, entry, { refreshMeta: true });
+  }));
+
+  // 5. 统计新增 / 更新，刷新按钮 toast 用
+  const after = new Set(Playlist.items.filter(x => x.file).map(x => x.file));
+  let added = 0;
+  for (const f of after) if (!before.has(f)) added++;
+  let updated = 0;
+  for (const f of before) if (after.has(f)) updated++;
+  const removed = [...before].filter(f => !after.has(f)).length;
+  _libCache = { ts: Date.now(), entries, stats: { added, updated, removed } };
+  if (!silent) console.log(`[library] loaded ${entries.length} entries (${entries.filter(x => x.available).length} available)  +${added}/~${updated}/-${removed}`);
+  return entries;
+}
+
+let _libCache = null;
+
+const Playlist = {
+  KEY: "pianoPlaylist_v1",
+  items: [],
+
+  load() {
+    try { this.items = JSON.parse(localStorage.getItem(this.KEY) || "[]"); } catch { this.items = []; }
+    // 保证两首内置曲在歌单里（避免被清除）
+    for (const [version, title, noteCount, duration] of [
+      ["playable", "窗边练习曲 · 单手旋律", 25, 7.95],
+      ["impossible", "窗边练习曲 · 旋律与伴奏", 34, 8.17]
+    ]) {
+      if (!this.items.find(x => x.version === version)) {
+        this.items.unshift({
+          id: "builtin-" + version, title, version, source: "builtin",
+          noteCount, duration, addedAt: Date.now(), lastPlayedAt: 0
+        });
+      }
+    }
+    this.save();
+    this.updateCount();
+  },
+
+  save() {
+    try {
+      // b64 太大不写回 localStorage，避免超限；重新加载时仍按 source 重取
+      const data = this.items.map(({ b64, ...rest }) => rest);
+      localStorage.setItem(this.KEY, JSON.stringify(data));
+    } catch (e) { toast("歌单存储失败：" + e.message); }
+  },
+
+  add(parsed, title, b64, file, meta = {}, opts = {}) {
+    if (!parsed || !parsed.notes) return;
+    const source = file ? "local" : "user";
+    const item = {
+      id: (file ? "local-" : "user-") + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      title, source, file,
+      subtitle: meta.subtitle || "",
+      composer: meta.composer || "",
+      category: meta.category || "default",
+      noteCount: parsed.notes.length, duration: parsed.duration,
+      b64, addedAt: Date.now(), lastPlayedAt: Date.now()
+    };
+    // 去重：相同 file / 相同 b64 /（title+noteCount+duration）视作同一首
+    const dup = this.items.findIndex(x =>
+      (file && x.file === file) ||
+      (b64 && x.b64 === b64) ||
+      (!file && !b64 && x.title === title && x.noteCount === item.noteCount &&
+       Math.abs((x.duration || 0) - item.duration) < 1));
+    if (dup >= 0) {
+      // 已有条目：把元数据刷新到最新版本（title/subtitle/composer/category/noteCount/duration/b64），
+      // 但 refreshMeta 模式下不重置 lastPlayedAt（曲库同步不该顶掉播放时间）
+      const updates = {
+        title, b64,
+        noteCount: item.noteCount, duration: item.duration,
+        subtitle: item.subtitle, composer: item.composer, category: item.category,
+        lastPlayedAt: opts.refreshMeta ? this.items[dup].lastPlayedAt : Date.now()
+      };
+      Object.assign(this.items[dup], updates);
+      this.save();
+      this.updateCount();
+      this.render();
+      return;
+    }
+    this.items.unshift(item);
+    // 用户上传最多保留 12 首，超出淘汰最久未播放
+    const userItems = this.items.filter(x => x.source === "user");
+    if (userItems.length > 12) {
+      userItems.sort((a, b) => (a.lastPlayedAt || 0) - (b.lastPlayedAt || 0));
+      const last = userItems[0];
+      this.items = this.items.filter(x => x.id !== last.id);
+    }
+    this.save();
+    this.updateCount();
+    this.render();
+  },
+
+  markPlayed(id) {
+    const it = this.items.find(x => x.id === id);
+    if (it) { it.lastPlayedAt = Date.now(); this.save(); }
+  },
+
+  remove(id) {
+    this.items = this.items.filter(x => x.id !== id);
+    this.save();
+    this.updateCount();
+    this.render();
+  },
+
+  clear() {
+    if (!confirm("确定清空歌单？内置曲会保留。")) return;
+    const builtins = this.items.filter(x => x.source === "builtin");
+    this.items = builtins;
+    this.save();
+    this.updateCount();
+    this.render();
+  },
+
+  search(q) {
+    const k = (q || "").toLowerCase().trim();
+    if (!k) return [...this.items];
+    return this.items.filter(x => x.title.toLowerCase().includes(k));
+  },
+
+  loadById(id) {
+    const it = this.items.find(x => x.id === id);
+    if (!it) { toast("歌单中无此条目"); return false; }
+    return this._loadItem(it);
+  },
+
+  loadByQuery(q) {
+    const it = this.search(q)[0];
+    if (!it) return false;
+    return this._loadItem(it);
+  },
+
+  _loadItem(it) {
+    try {
+      let parsed;
+      if (it.source === "builtin") {
+        parsed = loadBuiltin(it.version);
+      } else if (it.b64) {
+        const bin = atob(it.b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        parsed = parseMIDI(bytes.buffer);
+      } else if (it.source === "local" && it.file) {
+        // 本地 midi/ 资源：异步 fetch 后再加载
+        toast("正在加载本地曲目…");
+        fetch(it.file).then(res => {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.arrayBuffer();
+        }).then(buf => {
+          parsed = parseMIDI(buf);
+          it.b64 = arrayBufferToBase64(buf);  // 缓存以便后续直接播放
+          Player.load(parsed, it.title, it.category);
+          this.markPlayed(it.id);
+        }).catch(e => toast("本地曲目加载失败：" + e.message));
+        return true;
+      } else {
+        toast("该曲目数据缺失，请重新导入");
+        return false;
+      }
+      Player.load(parsed, it.title, it.category);
+      this.markPlayed(it.id);
+      toast(`🎵 已切换到「${it.title}」`);
+      return true;
+    } catch (e) { toast("加载失败：" + e.message); return false; }
+  },
+
+  updateCount() {
+    const el = document.getElementById("plCount");
+    if (el) el.textContent = this.items.length;
+  },
+
+  render(filter) {
+    const list = document.getElementById("plList");
+    if (!list) return;
+    const k = (filter || "").toLowerCase().trim();
+    const items = k ? this.items.filter(x => (x.title + " " + (x.subtitle||"") + " " + (x.composer||"")).toLowerCase().includes(k)) : this.items;
+    if (!items.length) {
+      list.innerHTML = `<div class="plEmpty">${k ? "无匹配曲目" : "歌单为空<br>导入或加载一首曲子就会出现在这里"}</div>`;
+      return;
+    }
+    const curTitle = Player.title;
+    list.innerHTML = items.map(x => {
+      const cls = x.title === curTitle ? " cur" : "";
+      const tag = x.source === "builtin" ? " · 内置" : (x.source === "local" ? " · 库" : "");
+      const cat = CAT_ICON[x.category] || CAT_ICON.default;
+      const subtitle = x.subtitle ? ` · ${escapeHtml(x.subtitle)}` : "";
+      const composer = x.composer ? ` · ${escapeHtml(x.composer)}` : "";
+      return `<div class="plItem${cls}" data-id="${x.id}">
+        <div style="flex:1;min-width:0">
+          <div class="plName">${cat} ${escapeHtml(x.title)}</div>
+          <div class="plMeta">${x.noteCount.toLocaleString()} 音符 · ${fmtTime(x.duration)}${subtitle}${composer}${tag}</div>
+        </div>
+        <button class="plDel" data-del="${x.id}">删除</button>
+      </div>`;
+    }).join("");
+  }
+};
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  return btoa(bin);
+}
+function fmtTime(s) { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+
+/* 自适应画质：按实时帧率自动降级，保证密集段不卡。
+   带迟滞：降级阈值低、升级阈值高，避免 FPS 在临界值附近来回跳导致钢琴块闪烁。 */
+const quality = { level: 3, windowSec: 5.0, maxNotes: 1400, maxLabels: 260, labels: true, caps: true, nebula: true, glow: true };
+let fpsAvg = 60, lastFrameTs = 0;
+function applyQualityLevel(lv) {
+  if (lv === quality.level) return;
+  quality.level = lv;
+  if (lv === 0) {
+    quality.windowSec = 2.6; quality.maxNotes = 500; quality.maxLabels = 0;
+    quality.labels = false; quality.caps = false; quality.nebula = false; quality.glow = false;
+    BG.qualityScale = 0.45;   // WebGL 背景同步降采样
+  } else if (lv === 1) {
+    quality.windowSec = 3.6; quality.maxNotes = 850; quality.maxLabels = 60;
+    quality.labels = true; quality.caps = true; quality.nebula = false; quality.glow = false;
+    BG.qualityScale = 0.55;
+  } else if (lv === 2) {
+    quality.windowSec = 4.4; quality.maxNotes = 1100; quality.maxLabels = 160;
+    quality.labels = true; quality.caps = true; quality.nebula = true; quality.glow = true;
+    BG.qualityScale = 0.8;
+  } else {
+    quality.windowSec = 5.0; quality.maxNotes = 1400; quality.maxLabels = 260;
+    quality.labels = true; quality.caps = true; quality.nebula = true; quality.glow = true;
+    BG.qualityScale = 1;
+  }
+}
+function updateQuality(dt) {
+  if (dt > 0) fpsAvg = fpsAvg * 0.9 + (1000 / dt) * 0.1;
+  // 降级阈值（低），升级阈值（高）= 降级阈值 + 4fps 迟滞
+  const lv = quality.level;
+  if (lv === 3) {
+    if (fpsAvg < 54) applyQualityLevel(2);
+  } else if (lv === 2) {
+    if (fpsAvg < 42) applyQualityLevel(1);
+    else if (fpsAvg > 58) applyQualityLevel(3);
+  } else if (lv === 1) {
+    if (fpsAvg < 26) applyQualityLevel(0);
+    else if (fpsAvg > 46) applyQualityLevel(2);
+  } else if (lv === 0) {
+    if (fpsAvg > 30) applyQualityLevel(1);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   WebGL 星空背景
+   · Pass 1  全屏着色器：fbm 体积星云（缓慢流动）+ 三层视差恒星 + 击键涟漪
+   · Pass 2  3D 透视星尘（GPU 点精灵，远→近穿越，加性混合）
+   · Pass 3  击键迸发粒子（CPU 池 + GPU 点精灵）
+   输出画到离屏 canvas，再由主 2D 画布贴图 → 录制（captureStream）能完整收录
+   ═══════════════════════════════════════════════════════════════ */
+const BG = (function () {
+  // ═══ ThreeUI · PortalFieldCollection · variant="cloud-field" ═══
+  // 精确移植自 ThreeUI 注册源（逐字复刻，未近似）：
+  //   src/shaders/neuform-isolated/sources/strata-cloud.html  SHA-256 c5a8085b…c49f34fc
+  //   src/shaders/neuform-isolated/NeuformIsolatedEffects.tsx SHA-256 fe985623…ced1b75
+  // 保留原版 shader / 运动 / 鼠标视差 / 响应式。hue·saturation·brightness 经 CSS filter 映射
+  // （与 NeuformIsolatedEffects.tsx L1808-1813 完全一致：hue-rotate / saturate / brightness）。
+  const CLOUD = { hue: 0, saturation: 1, brightness: 1 };  // props: <PortalFieldCollection variant="cloud-field" hue={0} saturation={1} brightness={1} />
+
+  const VS = `
+        attribute vec2 a_pos;
+        void main(){ gl_Position = vec4(a_pos, 0.0, 1.0); }
+        `;
+
+  const FS = `
+        precision highp float;
+        uniform vec2 u_res;
+        uniform float u_time;
+        uniform vec2 u_mouse;
+
+        float hash(float n){ return fract(sin(n)*43758.5453123); }
+        float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+
+        float noise(float x){
+            float i = floor(x);
+            float f = fract(x);
+            f = f*f*(3.0-2.0*f);
+            return mix(hash(i), hash(i+1.0), f);
+        }
+
+        float fbm(float x, float octaves){
+            float val = 0.0;
+            float amp = 0.5;
+            float freq = 1.0;
+            for(int i = 0; i < 6; i++){
+                if(float(i) >= octaves) break;
+                val += amp * noise(x * freq);
+                freq *= 2.17;
+                amp *= 0.48;
+            }
+            return val;
+        }
+
+        float meteor(vec2 uv, float t){
+            float cycle = mod(t * 0.15, 1.0);
+            float seed = floor(t * 0.15);
+            float h = hash(seed * 7.31);
+            float h2 = hash(seed * 13.17);
+            if(h > 0.30) return 0.0;
+            vec2 start = vec2(0.2 + h2 * 0.6, 0.7 + h * 0.25);
+            vec2 dir = normalize(vec2(1.0, -0.6 - h * 0.3));
+            float progress = smoothstep(0.0, 0.7, cycle);
+            vec2 pos = start + dir * progress * 0.5;
+            vec2 toP = uv - pos;
+            float along = dot(toP, dir);
+            float perp = length(toP - dir * along);
+            float trail = smoothstep(0.0, -0.12, along) * smoothstep(-0.18, -0.04, along);
+            float core = smoothstep(0.003, 0.0, perp) * trail;
+            float glow = smoothstep(0.012, 0.0, perp) * trail * 0.3;
+            float fade = smoothstep(0.0, 0.1, cycle) * smoothstep(0.8, 0.55, cycle);
+            return (core + glow) * fade;
+        }
+
+        float stars(vec2 uv, float density){
+            vec2 cell = floor(uv * density);
+            vec2 sub = fract(uv * density);
+            float h = hash2(cell);
+            float brightness = step(0.975, h);
+            float size = 0.025 + h * 0.045;
+            float d = length(sub - vec2(hash2(cell + 100.0), hash2(cell + 200.0)));
+            float star = brightness * smoothstep(size, 0.0, d);
+            star *= 0.5 + 0.5 * sin(u_time * (1.0 + h * 3.0) + h * 6.28);
+            return star;
+        }
+
+        void main(){
+            vec2 uv = gl_FragCoord.xy / u_res;
+            float aspect = u_res.x / u_res.y;
+
+            vec2 mouse = u_mouse * 2.0 - 1.0;
+
+            vec3 skyTop    = vec3(0.015, 0.012, 0.045);
+            vec3 skyMid    = vec3(0.035, 0.025, 0.085);
+            vec3 skyBottom = vec3(0.065, 0.045, 0.14);
+
+            float skyGrad = uv.y;
+            vec3 col = mix(skyBottom, skyMid, smoothstep(0.3, 0.6, skyGrad));
+            col = mix(col, skyTop, smoothstep(0.6, 1.0, skyGrad));
+
+            float horizonY = 0.35;
+            float horizonGlow = exp(-pow((uv.y - horizonY) * 3.8, 2.0));
+            col += vec3(0.15, 0.07, 0.26) * horizonGlow * 0.8;
+
+            float centerGlow = exp(-pow((uv.x - 0.5) * 1.5, 2.0)) * exp(-pow((uv.y - horizonY) * 4.0, 2.0));
+            col += vec3(0.14, 0.10, 0.24) * centerGlow * 0.6;
+
+            float starField = stars(uv * vec2(aspect, 1.0), 60.0)
+                            + stars(uv * vec2(aspect, 1.0) + 500.0, 100.0) * 0.7
+                            + stars(uv * vec2(aspect, 1.0) + 900.0, 160.0) * 0.4;
+
+            float starMask = 1.0;
+            float xC, yS, prof, mTop, mtn, rDist, rGlow, rAmb;
+            vec3 lC;
+
+            // Layer 0
+            lC = vec3(0.14, 0.10, 0.24);
+            xC = uv.x * aspect * 1.6 + u_time * 0.006 + mouse.x * 0.010;
+            yS = mouse.y * 0.003;
+            prof = fbm(xC, 5.0) * 0.10 + fbm(xC * 0.3 + 17.0, 3.0) * 0.07;
+            mTop = 0.40 + prof + yS;
+            mtn = smoothstep(mTop + 0.003, mTop - 0.001, uv.y);
+            rDist = abs(uv.y - mTop);
+            rGlow = smoothstep(0.012, 0.0, rDist) * 0.18;
+            rAmb = smoothstep(0.04, 0.0, rDist) * 0.06;
+            col = mix(col, lC, mtn);
+            col += vec3(0.20, 0.10, 0.35) * rGlow;
+            col += vec3(0.12, 0.06, 0.22) * rAmb;
+            starMask *= (1.0 - mtn);
+
+            // Layer 1
+            lC = vec3(0.11, 0.07, 0.19);
+            xC = uv.x * aspect * 2.0 + u_time * 0.012 + mouse.x * 0.020;
+            yS = mouse.y * 0.006;
+            prof = fbm(xC, 5.0) * 0.13 + fbm(xC * 0.3 + 34.0, 3.0) * 0.091;
+            mTop = 0.33 + prof + yS;
+            mtn = smoothstep(mTop + 0.003, mTop - 0.001, uv.y);
+            rDist = abs(uv.y - mTop);
+            rGlow = smoothstep(0.012, 0.0, rDist) * 0.15;
+            rAmb = smoothstep(0.04, 0.0, rDist) * 0.045;
+            col = mix(col, lC, mtn);
+            col += vec3(0.20, 0.10, 0.35) * rGlow;
+            col += vec3(0.12, 0.06, 0.22) * rAmb;
+            starMask *= (1.0 - mtn);
+
+            // Layer 2
+            lC = vec3(0.08, 0.05, 0.14);
+            xC = uv.x * aspect * 2.6 + u_time * 0.020 + mouse.x * 0.034;
+            yS = mouse.y * 0.010;
+            prof = fbm(xC, 5.0) * 0.16 + fbm(xC * 0.3 + 51.0, 3.0) * 0.112;
+            mTop = 0.26 + prof + yS;
+            mtn = smoothstep(mTop + 0.003, mTop - 0.001, uv.y);
+            rDist = abs(uv.y - mTop);
+            rGlow = smoothstep(0.012, 0.0, rDist) * 0.12;
+            rAmb = smoothstep(0.04, 0.0, rDist) * 0.03;
+            col = mix(col, lC, mtn);
+            col += vec3(0.20, 0.10, 0.35) * rGlow;
+            col += vec3(0.12, 0.06, 0.22) * rAmb;
+            starMask *= (1.0 - mtn);
+
+            // Layer 3
+            lC = vec3(0.05, 0.03, 0.09);
+            xC = uv.x * aspect * 3.2 + u_time * 0.030 + mouse.x * 0.050;
+            yS = mouse.y * 0.015;
+            prof = fbm(xC, 5.0) * 0.14 + fbm(xC * 0.3 + 68.0, 3.0) * 0.098;
+            mTop = 0.18 + prof + yS;
+            mtn = smoothstep(mTop + 0.003, mTop - 0.001, uv.y);
+            rDist = abs(uv.y - mTop);
+            rGlow = smoothstep(0.012, 0.0, rDist) * 0.09;
+            col = mix(col, lC, mtn);
+            col += vec3(0.20, 0.10, 0.35) * rGlow;
+            starMask *= (1.0 - mtn);
+
+            // Layer 4
+            lC = vec3(0.03, 0.018, 0.055);
+            xC = uv.x * aspect * 4.0 + u_time * 0.044 + mouse.x * 0.070;
+            yS = mouse.y * 0.021;
+            prof = fbm(xC, 5.0) * 0.11 + fbm(xC * 0.3 + 85.0, 3.0) * 0.077;
+            mTop = 0.09 + prof + yS;
+            mtn = smoothstep(mTop + 0.003, mTop - 0.001, uv.y);
+            rDist = abs(uv.y - mTop);
+            rGlow = smoothstep(0.012, 0.0, rDist) * 0.06;
+            col = mix(col, lC, mtn);
+            col += vec3(0.20, 0.10, 0.35) * rGlow;
+            starMask *= (1.0 - mtn);
+
+            col += vec3(0.9, 0.8, 1.0) * starField * starMask;
+            float met = meteor(uv * vec2(aspect, 1.0), u_time);
+            col += vec3(0.8, 0.6, 1.0) * met * starMask;
+
+            float vig = 1.0 - 0.3 * pow(length((uv - 0.5) * vec2(1.1, 1.6)), 2.0);
+            col *= vig;
+
+            float haze = exp(-pow((uv.y - 0.33) * 5.0, 2.0)) * 0.05;
+            col += vec3(0.15, 0.10, 0.30) * haze;
+
+            col = pow(col, vec3(0.95));
+
+            gl_FragColor = vec4(col, 1.0);
+        }
+        `;
+
+  const S = {
+    ok: false, tried: false, canvas: null, gl: null, prog: null,
+    scale: 0.62, w: 0, h: 0, qualityScale: 1, qsApplied: 0,
+    uRes: null, uTime: null, uMouse: null, aPos: null, quadBuf: null,
+    mx: 0.5, my: 0.5, smx: 0.5, smy: 0.5
+  };
+
+  function sh(gl, type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.warn("[BG/cloud] shader:", gl.getShaderInfoLog(s)); return null;
+    }
+    return s;
+  }
+
+  S.init = function () {
+    if (S.tried) return S.ok;
+    S.tried = true;
+    try {
+      const cv = document.createElement("canvas");
+      const gl = cv.getContext("webgl", { alpha: false, antialias: true, depth: false, preserveDrawingBuffer: true, powerPreference: "high-performance" })
+        || cv.getContext("experimental-webgl", { alpha: false, antialias: true, depth: false, preserveDrawingBuffer: true });
+      if (!gl) { console.warn("[BG/cloud] WebGL 不可用，回退 2D 背景"); return false; }
+      S.canvas = cv; S.gl = gl;
+
+      const vsh = sh(gl, gl.VERTEX_SHADER, VS);
+      const fsh = sh(gl, gl.FRAGMENT_SHADER, FS);
+      const p = gl.createProgram();
+      gl.attachShader(p, vsh); gl.attachShader(p, fsh); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.warn("[BG/cloud] link:", gl.getProgramInfoLog(p)); return false;
+      }
+      S.prog = p; gl.useProgram(p);
+      S.uRes = gl.getUniformLocation(p, "u_res");
+      S.uTime = gl.getUniformLocation(p, "u_time");
+      S.uMouse = gl.getUniformLocation(p, "u_mouse");
+
+      S.quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, S.quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+      S.aPos = gl.getAttribLocation(p, "a_pos");
+
+      // 鼠标视差：主文档能收到事件（背景为离屏 canvas，不受 pointer-events 影响）
+      document.addEventListener("mousemove", (e) => {
+        S.mx = e.clientX / window.innerWidth;
+        S.my = 1.0 - e.clientY / window.innerHeight;
+      });
+
+      gl.disable(gl.DEPTH_TEST);
+      S.ok = true;
+      return true;
+    } catch (e) { console.warn("[BG/cloud] init failed:", e); return false; }
+  };
+
+  S.resize = function (w, h) {
+    if (!S.ok) return;
+    S.w = w; S.h = h;
+    const sc = S.scale * S.qualityScale;
+    S.canvas.width = Math.max(2, Math.round(w * sc));
+    S.canvas.height = Math.max(2, Math.round(h * sc));
+    S.gl.viewport(0, 0, S.canvas.width, S.canvas.height);
+    S.qsApplied = S.qualityScale;
+  };
+
+  S.frame = function (tSec, dt) {
+    if (!S.ok) return;
+    const gl = S.gl;
+    S.smx += (S.mx - S.smx) * 0.04;
+    S.smy += (S.my - S.smy) * 0.04;
+    gl.useProgram(S.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, S.quadBuf);
+    gl.enableVertexAttribArray(S.aPos);
+    gl.vertexAttribPointer(S.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(S.uRes, S.canvas.width, S.canvas.height);
+    gl.uniform1f(S.uTime, tSec);
+    gl.uniform2f(S.uMouse, S.smx, S.smy);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+
+  S.CLOUD = CLOUD;   // 暴露 props 给合成层的 CSS filter 映射
+  return S;
+})();
+
+
+/* 背景 + 星云缓存到离屏画布（WebGL 不可用时的降级方案） */
+let bgCanvas = null;
+function buildBg() {
+  bgCanvas = document.createElement("canvas");
+  bgCanvas.width = Math.max(1, Math.floor(W)); bgCanvas.height = Math.max(1, Math.floor(H));
+  const c = bgCanvas.getContext("2d");
+  const bgGrad = c.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, "#04060e");
+  bgGrad.addColorStop(0.45, "#080d22");
+  bgGrad.addColorStop(0.8, "#10143a");
+  bgGrad.addColorStop(1, "#1a1240");
+  c.fillStyle = bgGrad; c.fillRect(0, 0, W, H);
+  const clouds = [
+    { x: W * 0.22, y: H * 0.24, r: Math.max(W, H) * 0.42, c: "rgba(70,110,255,0.16)" },
+    { x: W * 0.78, y: H * 0.32, r: Math.max(W, H) * 0.36, c: "rgba(160,90,255,0.14)" },
+    { x: W * 0.55, y: H * 0.72, r: Math.max(W, H) * 0.40, c: "rgba(45,200,255,0.10)" }
+  ];
+  for (const cl of clouds) {
+    const rg = c.createRadialGradient(cl.x, cl.y, 0, cl.x, cl.y, cl.r);
+    rg.addColorStop(0, cl.c); rg.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = rg; c.fillRect(0, 0, W, H);
+  }
+}
+window.addEventListener("resize", buildBg); buildBg();
+
+const PX_PER_BEAT = 140;      // 每拍在屏幕上的像素（视觉时间轴 = 节拍轴，跨歌曲一致）
+let FILL_SPEED = 170;         // 实际下落速度(px/s)，加载歌曲后按 BPM 重算：PX_PER_BEAT * bpm / 60
+const NOTE_LEN_SCALE = 1.0;   // 音符条长度视觉缩放：1.0 表示条长 = 实际音长 × 下落速度
+const NOTE_LEN_CAP_SEC = 1.0; // 条长视觉上限（秒）：超过此值的长音符封顶显示，避免过长压迫屏幕
+
+const rococoSilk=new Image();rococoSilk.src='assets/rococo-silk-background.png';
+const rococoKeyAtlas=new Image();rococoKeyAtlas.src='assets/rococo-key-materials.png';
+const keyboardFrameAtlas=new Image();keyboardFrameAtlas.src='assets/keyboard-rococo-frame.png';
+const porcelainKeyCache=new Map();
+const contactGlowCache=new Map();
+function contactGlowSprite(color){
+  let sprite=contactGlowCache.get(color);if(sprite)return sprite;
+  sprite=document.createElement('canvas');sprite.width=sprite.height=96;
+  const c=sprite.getContext('2d'),r=c.createRadialGradient(48,48,0,48,48,48);
+  r.addColorStop(0,'#ffffff');r.addColorStop(.08,'#ffffff');
+  r.addColorStop(.22,hexA(color,.95));r.addColorStop(.5,hexA(color,.45));r.addColorStop(1,hexA(color,0));
+  c.fillStyle=r;c.fillRect(0,0,96,96);contactGlowCache.set(color,sprite);return sprite;
+}
+
+/* ── 洛可可珠光雾与浮尘 ──
+   浅底（丝绸亮度约 0.96）上不能用 lighter 加色：会截断成纯白、层次全丢。
+   这里的发光感 = 彩色光晕（带色不带亮）+ 外围轻压暗（让中心相对更亮）+ 核心高光。 */
+/* 洛可可氛围强度：想更浓 / 更淡只改这里，不用翻绘制代码。
+   haze 常驻雾带 · burst 击键雾团 · dust 浮尘数量 · aura 音符条身光晕 */
+const ATMOS = { haze:.95, burst:1, dust:52, aura:1 };
+const hazeCache = new Map();
+function hazeSprite(color){
+  let s=hazeCache.get(color); if(s) return s;
+  s=document.createElement('canvas'); s.width=s.height=256;
+  const c=s.getContext('2d');
+  // 外围轻压暗：雾团中心因此显得比周围丝绸更亮，这是浅底发光感的关键
+  let r=c.createRadialGradient(128,128,0,128,128,128);
+  r.addColorStop(0,'rgba(74,52,62,0)');
+  r.addColorStop(.5,'rgba(74,52,62,0)');
+  r.addColorStop(.8,'rgba(74,52,62,.12)');
+  r.addColorStop(1,'rgba(74,52,62,0)');
+  c.fillStyle=r; c.fillRect(0,0,256,256);
+  // 中心珠光：白核 + 彩色薄纱
+  r=c.createRadialGradient(128,128,0,128,128,128);
+  r.addColorStop(0,hexA('#fffaf3',.5));
+  r.addColorStop(.2,hexA(color,.4));
+  r.addColorStop(.55,hexA(color,.14));
+  r.addColorStop(1,hexA(color,0));
+  c.fillStyle=r; c.fillRect(0,0,256,256);
+  hazeCache.set(color,s); return s;
+}
+const auraCache = new Map();
+function auraSprite(color){
+  let s=auraCache.get(color); if(s) return s;
+  s=document.createElement('canvas'); s.width=s.height=128;
+  const c=s.getContext('2d');
+  const r=c.createRadialGradient(64,64,0,64,64,64);
+  r.addColorStop(0,hexA(color,.34));
+  r.addColorStop(.45,hexA(color,.16));
+  r.addColorStop(1,hexA(color,0));
+  c.fillStyle=r; c.fillRect(0,0,128,128);
+  auraCache.set(color,s); return s;
+}
+function drawVolumeHaze(g,kg,now){
+  // 雾一帧只有常驻 1 次 + 每个发声键 1 次 drawImage，成本远低于条身光晕，
+  // 因此不挂 quality.glow：否则密集段自动降级时，用户最想要的雾会正好消失。
+  const reduced=reducedRococoMotion.matches;
+  g.save();
+  g.beginPath(); g.rect(0,kg.keyY-190,kg.keyW,200); g.clip();
+  // 常驻横向雾带：让击键线始终浮在一层薄纱上
+  const breathe=reduced?1:.82+.18*Math.sin(now*.0011);
+  g.globalAlpha=ATMOS.haze*breathe;
+  g.drawImage(hazeSprite('#eec2cd'),-kg.keyW*.08,kg.keyY-150,kg.keyW*1.16,250);
+  // 活跃击键点的局部雾团：跟随正在发声的键，余音越长雾越久
+  for(const [m,lit] of litKeys){
+    if(lit.until<=now) continue;
+    const geo=NOTE_GEO[m]; if(!geo) continue;
+    const cx=geo.x+geo.w/2;
+    const fade=Math.min(1,(lit.until-now)/220);
+    const sway=reduced?0:Math.sin(now*.0016+m)*6;
+    const w=geo.w*9+70,h=150;
+    g.globalAlpha=ATMOS.burst*fade;
+    g.drawImage(hazeSprite(lit.color),cx-w/2+sway,kg.keyY-h+26,w,h);
+  }
+  g.restore();
+}
+const pearlDust=[];
+function drawPearlDust(g,kg,now){
+  // prefers-reduced-motion 时保留静态金箔、只停止漂移与闪烁，不隐藏内容
+  const reduced=reducedRococoMotion.matches;
+  const count=quality.glow?ATMOS.dust:Math.round(ATMOS.dust*.4);
+  while(pearlDust.length<count){
+    pearlDust.push({
+      x:Math.random()*kg.keyW, y:Math.random()*kg.keyY,
+      r:1.1+Math.random()*1.9, sp:.12+Math.random()*.3,
+      tw:Math.random()*Math.PI*2,
+      // 浅底上浮尘必须比背景更饱和才看得见：金箔 / 玫瑰金 / 紫灰，不用珍珠白
+      col:Math.random()<.5?'#c39a6a':(Math.random()<.5?'#d69aa8':'#b3a0b0')
+    });
+  }
+  g.save();
+  g.beginPath(); g.rect(0,0,kg.keyW,kg.keyY); g.clip();
+  const lim=Math.min(pearlDust.length,count);   // 降级时真的少画，不只是少生成
+  for(let i=0;i<lim;i++){
+    const p=pearlDust[i];
+    if(!reduced){ p.y-=p.sp; p.tw+=.02; }
+    if(!reduced && p.y<-8){ p.y=kg.keyY+6; p.x=Math.random()*kg.keyW; }
+    const a=reduced?.72:Math.max(0,.5+.42*Math.sin(p.tw));
+    g.globalAlpha=a*.85;
+    g.drawImage(auraSprite(p.col),p.x-p.r*6,p.y-p.r*6,p.r*12,p.r*12);
+    g.globalAlpha=a;
+    g.fillStyle=p.col;
+    g.beginPath(); g.arc(p.x,p.y,p.r*.8,0,Math.PI*2); g.fill();
+    // 偏左上的白反光：浅底上的「金箔反光」，浮尘才不会糊成灰点
+    g.globalAlpha=a*.8; g.fillStyle='#fffaf2';
+    g.beginPath(); g.arc(p.x-p.r*.22,p.y-p.r*.22,Math.max(.5,p.r*.28),0,Math.PI*2); g.fill();
+  }
+  g.restore();
+}
+function drawContactVFX(g,kg,now){
+  /* 漆器击键：一道接触亮线 + 一个 240ms 扩散环。
+     不叠光晕、不放粒子 —— 击键点必须一眼可读。 */
+  g.save();
+  const reduced=reducedRococoMotion.matches;
+  for(const [m,lit] of litKeys){
+    if(lit.until<=now||!keyPress.has(m))continue;
+    const geo=NOTE_GEO[m];if(!geo)continue;
+    const cx=geo.x+geo.w/2;
+    const age=now-keyPress.get(m).start;
+    const fade=Math.min(1,(lit.until-now)/120);
+    // 接触亮线：只在起音头 40ms 出现，随后收进键缝
+    const lineA=Math.max(0,1-age/40)*fade;
+    if(lineA>0){
+      g.globalAlpha=lineA;
+      g.fillStyle=blendColor(lit.color,'#ffffff',.7);
+      g.fillRect(geo.x+1,kg.keyY-2,Math.max(2,geo.w-2),2);
+    }
+    if(reduced||age>=240)continue;
+    // 扩散环：只描边，ease-out cubic
+    const p=Math.max(0,Math.min(1,age/240));
+    const ease=1-Math.pow(1-p,3);
+    g.globalAlpha=fade*(1-ease)*.75;
+    g.strokeStyle=lit.color;g.lineWidth=1.2;
+    g.beginPath();
+    g.ellipse(cx,kg.keyY+1,geo.w*(1+ease*1.2)/2,Math.max(2,ease*16),0,0,Math.PI*2);
+    g.stroke();
+  }
+  g.restore();
+}
+function drawPorcelainKey(g,x,y,w,h,black,rasterizing=false){
+  if(!rasterizing){
+    const ready=rococoKeyAtlas.complete&&rococoKeyAtlas.naturalWidth>0;
+    const key=[sketchMode?'sk':'rc',w.toFixed(2),h.toFixed(2),black,ready].join(':');
+    let sprite=porcelainKeyCache.get(key);
+    if(!sprite){
+      sprite=document.createElement('canvas');sprite.width=Math.ceil(w+12);sprite.height=Math.ceil(h+12);
+      drawPorcelainKey(sprite.getContext('2d'),6,6,w,h,black,true);
+      if(porcelainKeyCache.size>=128)porcelainKeyCache.clear();
+      porcelainKeyCache.set(key,sprite);
+    }
+    g.drawImage(sprite,x-6,y-6);return;
+  }
+  g.save();
+  if (sketchMode) {
+    /* 简笔画：牛皮纸填充 + 墨线勾边，不堆阴影与珍珠高光。
+       黑键画成墨色实心，白键留白纸底，一眼能分黑白。 */
+    const r=Math.min(4,w*.17);
+    g.fillStyle=black?'#5a4634':SKETCH.paperHi;
+    roundRect(g,x,y,w,h,r);g.fill();
+    g.strokeStyle=SKETCH.ink;g.lineWidth=black?1.1:.9;
+    roundRect(g,x+.5,y+.5,w-1,h-1,r);g.stroke();
+    // 轻微手抖的第二笔，制造"画出来"而不是"印出来"的感觉
+    g.globalAlpha=.35;g.lineWidth=.7;
+    g.beginPath();g.moveTo(x+1.8,y+h-3);g.lineTo(x+1.8,y+2.2);g.lineTo(x+w-2.4,y+2.2);g.stroke();
+    g.restore();return;
+  }
+  g.shadowColor=black?'rgba(45,28,19,.45)':'rgba(88,58,32,.22)';g.shadowBlur=black?3:1;g.shadowOffsetX=black?1:0;g.shadowOffsetY=black?3:2;
+  const face=g.createLinearGradient(x,y,x+w,y+h);
+  if(black){face.addColorStop(0,'#665143');face.addColorStop(.18,'#2e241e');face.addColorStop(.75,'#413024');face.addColorStop(1,'#1f1915');}
+  else{face.addColorStop(0,'#e4d9c8');face.addColorStop(.23,'#fffaf0');face.addColorStop(.8,'#f8ecda');face.addColorStop(1,'#dcc9b1');}
+  g.fillStyle=face;roundRect(g,x,y,w,h,Math.min(4,w*.17));g.fill();g.shadowBlur=0;g.shadowOffsetX=0;g.shadowOffsetY=0;
+  if(rococoKeyAtlas.complete&&rococoKeyAtlas.naturalWidth){
+    g.save();roundRect(g,x,y,w,h,Math.min(4,w*.17));g.clip();
+    // Atlas source rectangles are orthographic material sprites, not a keyboard image.
+    g.globalAlpha=black?.8:.28;
+    if(black)g.drawImage(rococoKeyAtlas,940,142,208,753,x,y,w,h);
+    else g.drawImage(rococoKeyAtlas,383,16,230,989,x,y,w,h);
+    g.restore();
+  }
+  g.strokeStyle=black?'#9f805a':'#c6ad8d';g.lineWidth=.65;roundRect(g,x+.5,y+.5,w-1,h-1,Math.min(3,w*.15));g.stroke();
+  g.strokeStyle=black?'rgba(255,235,201,.25)':'rgba(255,255,255,.85)';g.lineWidth=.8;g.beginPath();g.moveTo(x+1.5,y+h-4);g.lineTo(x+1.5,y+3);g.lineTo(x+w-2,y+3);g.stroke();
+  g.restore();
+}
+
+const pressedKeyTextures=new Map();
+function drawPressedKeyTexture(g,x,y,w,h,color){
+  if (sketchMode) {
+    /* 简笔画按下：牛皮纸底 + 斜排线，不用发光贴图 */
+    g.save(); roundRect(g,x,y,w,h,Math.min(3,w*.15)); g.clip();
+    g.fillStyle = SKETCH.paper; g.fillRect(x,y,w,h);
+    g.globalAlpha = .45; g.strokeStyle = SKETCH.ink; g.lineWidth = .8;
+    for (let yy = y - h; yy < y + h; yy += 6) {
+      g.beginPath(); g.moveTo(x, yy); g.lineTo(x + w, yy + w); g.stroke();
+    }
+    g.restore(); return;
+  }
+  /* 漆器按下：象牙本体加深 + 顶部暗缝。不贴彩色渐变，不发光。 */
+  g.save();roundRect(g,x,y,w,h,Math.min(2,w*.15));g.clip();
+  g.globalAlpha=.18;g.fillStyle='#3c2a34';g.fillRect(x,y,w,h);
+  g.globalAlpha=.5;g.fillStyle='#2e211b';g.fillRect(x+1,y,Math.max(1,w-2),1.5);
+  g.restore();
+}
+
+const rococoAtlas = new Image(); rococoAtlas.src = 'assets/rococo-sprites.png';
+const reducedRococoMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+function drawRococoBackdrop(g,ms,kg){
+  g.save();
+  if (sketchMode) {
+    /* 牛皮纸速写底：纸纹平铺 + 几条铅笔排线，不加丝绸与柔光。 */
+    g.fillStyle = SKETCH.paper; g.fillRect(0, 0, W, H);
+    const tile = sketchPaperTile();
+    if (tile) { const p = g.createPattern(tile, "repeat"); g.fillStyle = p; g.fillRect(0, 0, W, H); }
+    g.globalAlpha = .16; g.strokeStyle = SKETCH.ink; g.lineWidth = 1;
+    const t = reducedRococoMotion.matches ? 0 : ms * .00008;
+    for (let i = 0; i < 14; i++) {
+      const y = H * (.05 + i * .052), sway = Math.sin(t + i * .5) * 8;
+      g.beginPath(); g.moveTo(-20, y + sway);
+      g.bezierCurveTo(W * .3, y - 24, W * .68, y + 26, W + 20, y - sway);
+      g.stroke();
+    }
+    g.globalAlpha = 1; g.restore(); return;
+  }
+  // Preserve the real animated ThreeUI field as subtle porcelain relief.
+  g.globalCompositeOperation='screen';g.fillStyle='#f4e9df';g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='source-over';
+  const wash=g.createLinearGradient(0,0,W,H);wash.addColorStop(0,'rgba(234,242,251,.48)');wash.addColorStop(.5,'rgba(255,251,244,.75)');wash.addColorStop(1,'rgba(249,221,226,.5)');
+  g.fillStyle=wash;g.fillRect(0,0,W,H);
+  if(rococoSilk.complete&&rococoSilk.naturalWidth){
+    g.drawImage(rococoSilk,0,0,W,H);
+    if(BG.ok){g.save();g.globalCompositeOperation='soft-light';g.globalAlpha=.09;g.drawImage(BG.canvas,0,0,W,H);g.restore();}
+  }
+  g.globalAlpha=.14;
+  const t=reducedRococoMotion.matches?0:ms*.00013;
+  g.beginPath();g.rect(0,0,W,kg.keyY);g.clip();
+  for(let i=0;i<18;i++){
+    const y=H*(.08+i*.041), wave=Math.sin(t+i*.36)*H*.06;
+    g.beginPath();g.moveTo(-80,y+wave);
+    g.bezierCurveTo(W*.25,y-H*.14-wave,W*.62,y+H*.16+wave,W+80,y-H*.09-wave);
+    g.strokeStyle=i%2?'rgba(255,255,255,.24)':'rgba(207,172,182,.045)';g.lineWidth=18+i*1.5;g.stroke();
+    g.strokeStyle='rgba(255,255,255,.32)';g.lineWidth=.5;g.stroke();
+  }
+  g.restore();
+}
+/* 键盘金框按三段贴合绘制，不再把整张 255px atlas 压扁到键盘高度。
+   源图 2172×724 里真正有内容的只有 y=234..482：上双线 / 中部透明竖线 / 下沿玫瑰贝壳+双线。
+   整图压缩会把上双线压在击键线上、把下双线挤到琴键外面，形成"贴图穿帮"。
+   现在三段各自映射到键盘顶、键盘中段、键盘底，装饰完整且严格不溢出 keyY+kbH。 */
+function drawRococoTrim(g,kg){
+  g.save();
+  if(keyboardFrameAtlas.complete&&keyboardFrameAtlas.naturalWidth){
+    const src=keyboardFrameAtlas, sw=2172;
+    const w=kg.keyW, top=kg.keyY, bot=kg.keyY+kg.kbH;
+    const botDeco=Math.min(41,kg.kbH*.44);      // 下沿装饰带高度，随视口缩放
+    const topLine=Math.min(9,kg.kbH*.10);        // 上双线带高度
+    g.drawImage(src,0,230,sw,20, 0,top-6, w,topLine);
+    g.drawImage(src,0,250,sw,128, 0,top-6+topLine, w,Math.max(1,(bot-botDeco)-(top-6+topLine)));
+    g.drawImage(src,0,378,sw,106, 0,bot-botDeco, w,botDeco+1);
+  }
+  g.restore();
+}
+/* 接触过渡：让上方丝绸 / 雾 / 音符浮块柔和沉入键盘，不再在 keyY 处一行切断。 */
+function drawKeySeam(g,kg){
+  const top=kg.keyY;
+  g.save();
+  const fade=g.createLinearGradient(0,top-28,0,top+2);
+  fade.addColorStop(0,'rgba(255,247,235,0)');
+  fade.addColorStop(.55,'rgba(255,244,230,.13)');
+  fade.addColorStop(.85,'rgba(232,208,176,.22)');
+  fade.addColorStop(1,'rgba(206,174,136,.28)');
+  g.fillStyle=fade;g.fillRect(0,top-28,kg.keyW,30);
+  g.restore();
+}
+/* 框内落影：琴键顶部压出 7px 的内阴影，让琴键像嵌进金框而不是贴上去的平面。 */
+function drawKeyLip(g,kg){
+  const top=kg.keyY;
+  g.save();
+  const lip=g.createLinearGradient(0,top,0,top+8);
+  lip.addColorStop(0,'rgba(112,80,50,.19)');
+  lip.addColorStop(.5,'rgba(112,80,50,.07)');
+  lip.addColorStop(1,'rgba(112,80,50,0)');
+  g.fillStyle=lip;g.fillRect(0,top,kg.keyW,8);
+  const glow=g.createLinearGradient(0,top-10,0,top);
+  glow.addColorStop(0,'rgba(255,250,238,0)');
+  glow.addColorStop(1,'rgba(255,249,232,.34)');
+  g.fillStyle=glow;g.fillRect(0,top-10,kg.keyW,10);
+  g.restore();
+}
+
+function render(nowMs) {
+  if (lastFrameTs) updateQuality(nowMs - lastFrameTs);
+  const frameDt = lastFrameTs ? Math.min(0.05, (nowMs-lastFrameTs)/1000) : .016;
+  lastFrameTs = nowMs;
+  Player.tick();
+  const g = g2d, kg = keyGeo;
+  const ph = Player.playhead, spd = Player.speed;
+
+  /* ── 背景：ThreeUI Cloud Field（体积云山 + 星野 + 流星），逐字移植自注册源 ── */
+  const useGL = BG.ok || BG.init();
+  if (useGL) {
+    if (BG.w !== W || BG.h !== H || BG.qsApplied !== BG.qualityScale) BG.resize(W, H);
+    const dt = frameDt;
+    BG.frame(nowMs * 0.001, dt);
+    // hue / saturation / brightness props → CSS filter（与 NeuformIsolatedEffects.tsx L1808-1813 完全一致）
+    const c = BG.CLOUD || { hue: 0, saturation: 1, brightness: 1 };
+    const safeHue = Math.max(-180, Math.min(180, c.hue));
+    const safeSat = Math.max(0, Math.min(2, c.saturation));
+    const safeBright = Math.max(0.35, Math.min(1.65, c.brightness));
+    const isIdentity = safeHue === 0 && safeSat === 1 && safeBright === 1;
+    if (!isIdentity) g.filter = `hue-rotate(${safeHue}deg) saturate(${safeSat}) brightness(${safeBright})`;
+    g.drawImage(BG.canvas, 0, 0, W, H);
+    if (!isIdentity) g.filter = "none";
+  }
+
+  /* Decorative meteor layer disabled for the Rococo palette. */
+  if (false) {
+    const fromLeft = Math.random() < 0.5;
+    shooting = { x: fromLeft ? -60 : W + 60, y: Math.random() * H * 0.45, vx: (fromLeft ? 1 : -1) * (6 + Math.random() * 5), vy: 2.2 + Math.random() * 1.6, life: 1 };
+  }
+  if (shooting) {
+    shooting.x += shooting.vx; shooting.y += shooting.vy; shooting.life -= 0.012;
+    const tail = 90;
+    const tg = g.createLinearGradient(shooting.x, shooting.y, shooting.x - shooting.vx * tail / 6, shooting.y - shooting.vy * tail / 6);
+    tg.addColorStop(0, `rgba(220,245,255,${Math.max(0, shooting.life)})`);
+    tg.addColorStop(1, "rgba(160,200,255,0)");
+    g.strokeStyle = tg; g.lineWidth = 2; g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(shooting.x, shooting.y);
+    g.lineTo(shooting.x - shooting.vx * tail / 6, shooting.y - shooting.vy * tail / 6);
+    g.stroke();
+    if (shooting.life <= 0 || shooting.x < -200 || shooting.x > W + 200) shooting = null;
+  }
+
+  /* 降级路径：WebGL 不可用时沿用 2D 缓存背景 */
+  if (!useGL) {
+  if (bgCanvas) g.drawImage(bgCanvas, 0, 0);
+  else {
+    const bgGrad = g.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#04060e"); bgGrad.addColorStop(1, "#1a1240");
+    g.fillStyle = bgGrad; g.fillRect(0, 0, W, H);
+  }
+
+  /* 远景恒星（去掉逐星发光，改用低成本双圆光晕） */
+  g.save();
+  for (const s of stars) {
+    s.tw += 0.012 * s.sp;
+    const tw = 0.55 + 0.45 * Math.sin(s.tw);
+    const a = s.a * tw;
+    const x = s.x + Math.sin(s.tw * 0.2) * 1.5;
+    if (quality.glow && s.r > 1.1) {
+      g.globalAlpha = a * 0.22;
+      g.fillStyle = `hsl(${s.hue}, 90%, 70%)`;
+      g.beginPath(); g.arc(x, s.y, s.r * 2.6, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = a;
+    g.fillStyle = `hsl(${s.hue}, 85%, ${s.r > 1.2 ? 92 : 82}%)`;
+    g.beginPath(); g.arc(x, s.y, s.r, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+
+  /* 近景星尘 */
+  if (Math.random() < 0.30) spawnAmbient();
+  g.save();
+  for (const p of particles) {
+    p.x += p.vx; p.y += p.vy; p.tw += 0.03;
+    if (p.y < -12) { p.life = 0; continue; }
+    const a = (0.22 + 0.32 * Math.sin(p.tw)) * p.life;
+    g.globalAlpha = a;
+    g.fillStyle = `hsla(${p.hue}, 95%, 78%, 1)`;
+    g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill();
+  }
+  g.shadowBlur = 0;
+  for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+  g.restore();
+  } /* end 降级路径 */
+
+  drawRococoBackdrop(g, nowMs, kg);
+
+  /* （纵向参考线已按需求移除：画面更干净，凸显星空与瀑布流） */
+
+  /* 键盘上方渐隐遮罩底 */
+  const fade = g.createLinearGradient(0, 0, 0, kg.keyY);
+  fade.addColorStop(0, "rgba(11,13,20,0)");
+  fade.addColorStop(1, "rgba(11,13,20,0)");
+  g.fillStyle = fade; g.fillRect(0, 0, W, kg.keyY);
+
+  /* ── 瀑布音符 ── */
+  // 拖尾按曲风开关：流行类开，古典 / 动漫 / 未分类关
+  const trailOn = TRAIL_CATS.has(Player.category || "default");
+  if (Player.song) {
+    const g = ScoreOverlay.beginWaterfall(g2d,W,H);
+    const notes = Player.song.notes;
+    // 可见窗口下界：必须包含仍可能整条挂在屏幕上的旧音符。
+    // 长音符从击键到整条越过键盘线需 n.dur*NOTE_LEN_SCALE/spd 秒，
+    // 因此下界要按本曲最长音符时值留出尾部窗口，否则长延音会击键后约 0.5s 就被排除、提前消失。
+    const tailDur = Math.min(8, (Player.song.maxDur || 2) * NOTE_LEN_SCALE / Math.max(spd, 0.05));
+    const t0 = ph - tailDur - 0.4;
+    let lo = 0, hi = notes.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (notes[m].t < t0) lo = m + 1; else hi = m; }
+    g.save();
+    const scoreEdge = ScoreOverlay.active() ? ScoreOverlay.layout(W,H).bottom : H*.08;
+    g.beginPath(); g.rect(0, scoreEdge, kg.keyW, Math.max(0, kg.keyY-scoreEdge)); g.clip();
+    const window6 = quality.windowSec;
+    let drawn = 0, labelled = 0;
+    for (let i = lo; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.t > ph + window6) break;
+      if (drawn > quality.maxNotes) break;              // 极密集段限制绘制数量，保帧率
+      const drawMidi = n.displayMidi ?? n.midi;
+      const geo = NOTE_GEO[drawMidi];
+      if (!geo) continue;
+
+      const rel = (n.t - ph) * spd;                     // 距击键的秒数
+      const yHit = kg.keyY - rel * FILL_SPEED;          // 击键位置（音符底端）
+      // 时值 → 条长：条长 = 音长(秒) × 下落速度(px/s) × 视觉缩放。
+      // 不乘 spd：调速同时改变下落速度和实际发音时长，两者抵消。
+      // 封顶：超过 NOTE_LEN_CAP_SEC 的长音符视觉上只画到该秒数，避免过长压迫屏幕；短音符照常。发声仍按 MIDI 原时长。
+      const visDur = Math.min(n.dur, NOTE_LEN_CAP_SEC);
+      const hBar = Math.max(14, visDur * FILL_SPEED * NOTE_LEN_SCALE);
+      const yTop = yHit - hBar;
+      if (yHit < -20 || yTop > kg.keyY) continue;
+
+      const wBar = geo.w * 0.72;
+      const x = geo.x + (geo.w - wBar) / 2;
+      let [c1, c2] = noteColor(n.midi, n.track, n.hand);
+      // 练习反馈着色：弹对变绿、弹错变红
+      const fb = practice.noteFeedback.get(i);
+      if (fb === 'ok') { c1 = '#39d98a'; c2 = '#9affd0'; }
+      else if (fb === 'miss') { c1 = '#ff5a6a'; c2 = '#ffb3ba'; }
+
+      // 力度 → 亮度/粗细：重音更亮更实更粗，弱音更淡更细（懒得识谱也能感知表情）
+      const vel = Math.max(0.18, Math.min(1, n.vel ?? 0.8));
+      const velAlpha = 0.82 + 0.18 * vel;           // 下限提高：弱音仍要有实体感，不能淡进丝绸
+      const inset = (1 - vel) * 1.6;                 // 弱音两侧内缩 → 视觉更细
+      const xb = x + inset, wb = Math.max(4, wBar - inset * 2);
+
+      // 已击键：保持整条可见，直到整条越过键盘触发线（yTop > kg.keyY）才被跳过绘制。
+      // 不再按"已按下时长"淡出，否则长音符会没走完就在键盘上溶化消失。
+      const passed = rel < 0;
+      const noteAlpha = (passed ? 0.9 : 0.96) * velAlpha;
+      g.globalAlpha = noteAlpha;
+
+      /* 洛可可珠光柱面：横向 5 段 + 金/银细描边 + 落影。
+         与象牙琴键、金框共用「有体积、有边缘」的材质语言，不再是扁平色块。 */
+      const isLeft = noteIsLeft(n);
+      const edge = c1;
+      const matHi   = blendColor(c1, '#ffffff', 0.72);
+      const matDark = blendColor(c1, '#3c2a34', 0.42);
+      const matRefl = blendColor(c1, '#ffffff', 0.48);
+      const matGold = '#b08d5f';                    // 实心金边，不与主体混合，窄条上才看得见
+      const rBlock = Math.min(2, wb / 4);
+
+      if (sketchMode) {
+        /* 简笔画音符：牛皮纸芯 + 墨线勾边；左手斜排线、右手点填充，
+           灰度下也能分左右手。全程只用 fill / stroke，不碰渐变与光晕。 */
+        g.save(); g.globalAlpha = 1;
+        g.fillStyle = isLeft ? '#e7d4ad' : '#f3e7c8';
+        roundRect(g, xb, yTop, wb, hBar, rBlock); g.fill();
+        g.strokeStyle = SKETCH.ink; g.lineWidth = isLeft ? 1.4 : 1.1;
+        roundRect(g, xb + .6, yTop + .6, wb - 1.2, hBar - 1.2, rBlock); g.stroke();
+        // 手绘排线：左手密斜线，右手疏点，替代色相区分
+        g.save(); roundRect(g, xb + 1, yTop + 1, wb - 2, hBar - 2, rBlock); g.clip();
+        g.globalAlpha = .34; g.lineWidth = .8; g.strokeStyle = SKETCH.ink;
+        if (isLeft) {
+          for (let yy = yTop + 5; yy < yTop + hBar; yy += 7) {
+            g.beginPath(); g.moveTo(xb, yy); g.lineTo(xb + wb, yy + 4); g.stroke();
+          }
+        } else {
+          g.fillStyle = SKETCH.ink;
+          for (let yy = yTop + 6; yy < yTop + hBar; yy += 9)
+            for (let xx = xb + 3; xx < xb + wb - 1; xx += 7) {
+              g.beginPath(); g.arc(xx, yy, .8, 0, Math.PI * 2); g.fill();
+            }
+        }
+        g.restore();
+        // 落地墨点：替代珠光晕，仍是"笔落在纸上"
+        g.fillStyle = SKETCH.ink; g.globalAlpha = .8;
+        g.fillRect(xb + 1, Math.min(yHit, kg.keyY) - 2, Math.max(1, wb - 2), 1.4);
+        g.restore();
+        drawn++;
+        if (practice.waitGroupIdx.has(i)) {
+          g.save(); g.globalAlpha = .8; g.strokeStyle = '#2f6b4f'; g.lineWidth = 2;
+          roundRect(g, xb - 2, yTop - 2, wb + 4, hBar + 4, rBlock + 2); g.stroke(); g.restore();
+        }
+        // 保留击键触发逻辑：跳过后面的珠光块，直接进入标签与碰撞检测
+        g.globalAlpha = 1;
+        {
+          const rel2 = (n.t - ph) * spd;
+          if (rel2 < 0 && rel2 > -0.28 && !hitSet.has(n)) {
+            hitSet.add(n);
+            const geo0 = NOTE_GEO[drawMidi];
+            const cxk = geo0.x + geo0.w / 2;
+            impactFx.push({ x: geo0.x, w: geo0.w, y: kg.keyY, color: SKETCH.ink, c2: SKETCH.paperHi, t0: nowMs, dur: 470, vel });
+            keyPress.set(drawMidi, { start: nowMs, dur: 175, vel, color: SKETCH.ink });
+          }
+        }
+        // 音名标签（简笔模式下用墨色字）
+        if (practice.showNames && wBar >= 11 && hBar > 16) {
+          g.save(); g.globalAlpha = 1; g.fillStyle = SKETCH.ink;
+          g.font = `700 ${Math.min(13, wBar * .62)}px "Comic Sans MS", cursive`;
+          g.textAlign = "center"; g.textBaseline = "middle";
+          const oct0 = Math.floor(drawMidi / 12) - 1;
+          g.fillText(NAMES[drawMidi % 12] + oct0, x + wBar / 2, yTop + Math.min(13, hBar * .4));
+          g.restore();
+        }
+        continue;
+      }
+
+      if (wb >= 5 && hBar >= 10) {
+        /* 漆器条：一个实体色块，体积只靠四条光影边表达，不叠光晕。
+           光从上方来 —— 顶亮、左亮、右暗、底投影。 */
+        g.save();
+        // 底投影：一条 2px 暗边，不用 shadowBlur
+        g.globalAlpha = .26; g.fillStyle = '#3c2a34';
+        g.fillRect(xb + 1, yTop + hBar, Math.max(1, wb - 2), 2);
+        // 主体
+        g.globalAlpha = 1; g.fillStyle = c1;
+        roundRect(g, xb, yTop, wb, hBar, rBlock); g.fill();
+        // 光影边裁进圆角内，避免溢出主体
+        roundRect(g, xb, yTop, wb, hBar, rBlock); g.clip();
+        g.fillStyle = blendColor(c1, '#ffffff', .55);
+        g.fillRect(xb, yTop, wb, 2);
+        g.fillStyle = blendColor(c1, '#ffffff', .32);
+        g.fillRect(xb, yTop + 2, 1.5, hBar - 2);
+        g.fillStyle = blendColor(c1, '#3c2a34', .34);
+        g.fillRect(xb + wb - 1.5, yTop + 2, 1.5, hBar - 2);
+        g.restore();
+      } else {
+        g.fillStyle = c1; roundRect(g, xb, yTop, wb, hBar, Math.min(2, wb / 2)); g.fill();
+      }
+
+      // 落地：一道 1px 实体端线，不做光晕
+      {
+        const headY = Math.min(yHit, kg.keyY) - 3;
+        g.save(); g.globalAlpha = 1;
+        g.fillStyle = blendColor(c1, '#ffffff', .7);
+        g.fillRect(xb + .8, headY + 2, Math.max(1, wb - 1.6), 1);
+        g.restore();
+      }
+      // 练习模式：待弹音组脉冲高亮（金色描边），提示"该弹这个了"
+      if (practice.waitGroupIdx.has(i)) {
+        const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
+        g.globalAlpha = 0.55 + 0.4 * pulse;
+        g.strokeStyle = '#ffe08a';
+        g.lineWidth = 2.5;
+        roundRect(g, xb - 1.5, yTop - 1.5, wb + 3, hBar + 3, Math.min(9, (wb + 3) / 2));
+        g.stroke();
+        g.globalAlpha = 1;
+      }
+      drawn++;
+
+      // 键位预亮：音符进入击键线前 0.6s 开始，让底部琴键微微发光
+      if (!passed && rel < 0.6 && rel > 0) {
+        const pre = preLitKeys.get(drawMidi);
+        const intensity = 1 - rel / 0.6; // 0 → 1
+        if (!pre || pre.intensity < intensity) {
+          preLitKeys.set(drawMidi, { until: performance.now() + 80, color: c1, intensity });
+        }
+      }
+
+      // 音名标签：开启"音名"开关时所有块都标；待弹音组始终标（不受数量限制）
+      const showLbl = (!passed && wBar >= 11 && hBar > 16) &&
+                      (practice.showNames || practice.waitGroupIdx.has(i));
+      if (showLbl && (practice.waitGroupIdx.has(i) || labelled < quality.maxLabels)) {
+        g.globalAlpha = 1;
+        g.fillStyle = practice.waitGroupIdx.has(i) ? "#fff7e0" : "#fff";
+        g.font = `700 ${Math.min(13, wBar * 0.62)}px "Segoe UI", sans-serif`;
+        g.textAlign = "center"; g.textBaseline = "middle";
+        const oct = Math.floor(drawMidi / 12) - 1;
+        g.fillText(NAMES[drawMidi % 12] + oct, x + wBar / 2, yTop + Math.min(13, hBar * 0.4));
+        if (!practice.waitGroupIdx.has(i)) labelled++;
+      }
+      g.globalAlpha = 1;
+
+      // 碰撞检测：音符首次越过击键线的那一帧触发撞击特效（与视觉严格同步，不提前不滞后）
+      if (passed && rel > -0.28 && !hitSet.has(n)) {
+        hitSet.add(n);
+        const cxk = geo.x + geo.w / 2;
+        // Pearlescent contact is rendered continuously below.
+
+        impactFx.push({ x: geo.x, w: geo.w, y: kg.keyY, color: c1, c2, t0: nowMs, dur: 470, vel });
+        keyPress.set(drawMidi, { start: nowMs, dur: 175, vel, color: c1 });
+      }
+    }
+    g.restore();
+  }
+
+  ScoreOverlay.finishWaterfall(g2d,W,H);
+
+  if (!sketchMode) {
+    // Volume haze removed: its dark outer ring obscured the silk and key contact.
+    drawPearlDust(g, kg, nowMs);
+    // 接触带薄纱：上游丝绸 / 雾 / 音符底端柔和沉入键盘，消掉 keyY 的一刀切。
+    drawKeySeam(g, kg);
+  }
+
+  /* ── 击键线：洛可可星青 / 简笔画墨线 ── */
+  g.strokeStyle = sketchMode ? SKETCH.ink : "rgba(170,220,255,0.32)";
+  g.lineWidth = sketchMode ? 2 : 1.5;
+  g.beginPath(); g.moveTo(0, kg.keyY); g.lineTo(W, kg.keyY); g.stroke();
+
+  /* ── 88 键键盘 ── */
+  // 白键
+  for (const w of kg.whites) {
+    const lit = litKeys.get(w.midi);
+    const active = lit && lit.until > nowMs;
+    const preLit = preLitKeys.get(w.midi);
+    const preActive = preLit && preLit.until > nowMs;
+    const pi = keyPress.get(w.midi);
+    const pressT = pi ? (nowMs - pi.start) / pi.dur : 1;
+    const onset=(pressT>=0&&pressT<=1)?Math.sin(pressT*Math.PI):0;
+    const intensity=active&&pi?Math.max(.65,onset):onset;
+    const dep = -intensity * 3;        // 下压：最高压缩 13%
+    const yy=kg.keyY-dep, hh=kg.kbH+dep;
+    drawPorcelainKey(g,w.x+.6,yy,w.w-1.2,hh,false);
+    if(active && pi){
+      drawPressedKeyTexture(g,w.x+.8,yy,w.w-1.6,hh,lit.color);
+    }
+    if (!sketchMode && intensity > 0.02) {
+      // 接触暗缝：键面下沉后在顶部留一道阴影，不发光
+      g.globalAlpha = intensity * 0.55;
+      g.fillStyle = '#2e211b';
+      g.fillRect(w.x + 2, kg.keyY + 1.2, Math.max(1, w.w - 4), 1.4);
+      g.globalAlpha = 1;
+    }
+    // 电脑键位字母（提示该按哪个键，不识谱也能跟弹）
+    const klab = practice.waitMode ? KEY_LABEL[w.midi] : null;
+    if (klab) {
+      g.fillStyle = "rgba(20,24,38,0.55)";
+      g.font = "700 11px 'Segoe UI', sans-serif";
+      g.textAlign = "center"; g.textBaseline = "bottom";
+      g.fillText(klab, w.x + w.w / 2, kg.keyY + kg.kbH - 5);
+    }
+    // 音名（每个 C 标注音名 + 首尾键）
+    if (practice.showNames && (w.pc === 0 || w.midi === LOW || w.midi === HIGH)) {
+      g.fillStyle = "rgba(30,30,40,0.55)";
+      g.font = "600 10px 'Segoe UI', sans-serif";
+      g.textAlign = "center"; g.textBaseline = "bottom";
+      g.fillText(NAMES[w.pc] + (Math.floor(w.midi / 12) - 1), w.x + w.w / 2, kg.keyY + kg.kbH - 20);
+    }
+    // 弹错红闪
+    const mf = practice.missFlash.get(w.midi);
+    if (mf && mf > nowMs) {
+      g.globalAlpha = 0.85; g.strokeStyle = '#ff4d5e'; g.lineWidth = 2;
+      roundRect(g, w.x + 0.8, kg.keyY - dep, w.w - 1.6, kg.kbH + dep, { bl: 5, br: 5, tl: 0, tr: 0 }); g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+  // 黑键
+  for (const b of kg.blacks) {
+    const lit = litKeys.get(b.midi);
+    const active = lit && lit.until > nowMs;
+    const preLit = preLitKeys.get(b.midi);
+    const preActive = preLit && preLit.until > nowMs;
+    const pi = keyPress.get(b.midi);
+    const pressT = pi ? (nowMs - pi.start) / pi.dur : 1;
+    const onset=(pressT>=0&&pressT<=1)?Math.sin(pressT*Math.PI):0;
+    const intensity=active&&pi?Math.max(.65,onset):onset;
+    const bH = kg.kbH * 0.62;
+    const dep = intensity * bH * 0.16;        // 黑键下压更明显
+    drawPorcelainKey(g,b.x,kg.keyY+intensity*2,b.w,bH-intensity*2,true);
+    if(active && pi){
+      drawPressedKeyTexture(g,b.x+1,kg.keyY+intensity*2,b.w-2,bH-intensity*2,lit.color);
+    }
+    if (!sketchMode && intensity > 0.02) {
+      g.globalAlpha = intensity * 0.5;
+      g.fillStyle = '#0d0908';
+      g.fillRect(b.x + 1.5, kg.keyY + 2, Math.max(1, b.w - 3), 1.2);
+      g.globalAlpha = 1;
+    }
+    // 电脑键位字母（黑键）
+    const klabB = practice.waitMode ? KEY_LABEL[b.midi] : null;
+    if (klabB) {
+      g.fillStyle = "rgba(200,214,238,0.7)";
+      g.font = "700 10px 'Segoe UI', sans-serif";
+      g.textAlign = "center"; g.textBaseline = "bottom";
+      g.fillText(klabB, b.x + b.w / 2, kg.keyY + bH - 4);
+    }
+    // 弹错红闪
+    const mfb = practice.missFlash.get(b.midi);
+    if (mfb && mfb > nowMs) {
+      g.globalAlpha = 0.85; g.strokeStyle = '#ff4d5e'; g.lineWidth = 2;
+      roundRect(g, b.x, kg.keyY, b.w, bH - dep, { bl: 4, br: 4, tl: 0, tr: 0 }); g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+  // Continuous contact light and curved wisps, driven by active note lifetime.
+  if (sketchMode) {
+    /* 简笔画击键：墨色小放射线 + 短弧，替代珠光晕与曲线飘带 */
+    for (const [m, lit] of litKeys) {
+      if (lit.until <= nowMs) { litKeys.delete(m); continue; }
+      const geo = NOTE_GEO[m]; if (!geo) continue;
+      const cx = geo.x + geo.w / 2;
+      const a = Math.min(1, (lit.until - nowMs) / 180);
+      g.save(); g.globalAlpha = a * .85; g.strokeStyle = SKETCH.ink; g.lineWidth = 1.2;
+      for (let k = -1; k <= 1; k++) {
+        g.beginPath(); g.moveTo(cx + k * 4, kg.keyY - 2);
+        g.lineTo(cx + k * 7, kg.keyY - 9 - Math.abs(k) * 2); g.stroke();
+      }
+      g.restore();
+    }
+  } else for (const [m, lit] of litKeys) {
+    if (lit.until <= nowMs) { litKeys.delete(m); continue; }
+    const geo=NOTE_GEO[m]; if(!geo) continue;
+    const a=Math.min(1,(lit.until-nowMs)/180);
+    g.save(); g.globalAlpha=a*.8;
+    g.fillStyle=blendColor(lit.color,'#ffffff',.6);
+    g.fillRect(geo.x+1,kg.keyY-1,Math.max(2,geo.w-2),1.5);
+    g.restore();
+  }
+  for(let i=impactFx.length-1;i>=0;i--)if(nowMs-impactFx[i].t0>470)impactFx.splice(i,1);
+  if (!sketchMode) {
+    /* 键盘顶部反光条 */
+    const sheen = g.createLinearGradient(0, kg.keyY, 0, kg.keyY + 10);
+    sheen.addColorStop(0, "rgba(255,255,255,0.18)"); sheen.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = sheen; g.fillRect(0, kg.keyY, W, 10);
+
+    // 框内落影压在琴键顶，再贴金框；顺序保证落影不会被 atlas 的双线盖掉。
+    drawKeyLip(g, kg);
+    drawRococoTrim(g,kg);
+    // Bloom is above the trim so the frame cannot hide the contact flash.
+    drawContactVFX(g,kg,nowMs);
+  } else {
+    /* 简笔画键盘外框：双墨线 + 四角手绘直角，不贴金箔 atlas */
+    g.save();
+    g.strokeStyle = SKETCH.ink; g.lineWidth = 2;
+    g.strokeRect(1, kg.keyY - 2, kg.keyW - 2, kg.kbH + 3);
+    g.globalAlpha = .35; g.lineWidth = 1;
+    g.strokeRect(3.5, kg.keyY + .5, kg.keyW - 7, kg.kbH - 2);
+    g.restore();
+  }
+
+  /* 清理过期预亮 */
+  for (const [m, pre] of preLitKeys) {
+    if (pre.until <= nowMs) preLitKeys.delete(m);
+  }
+
+  ScoreOverlay.draw(g, W, H);
+
+  /* UI 同步 */
+  if (Player.song) {
+    const pct = (Player.playhead / Player.song.duration * 100).toFixed(2) + "%";
+    progressBar.style.width = pct;
+    timeLabel.textContent = `${fmtTime(Player.playhead)} / ${fmtTime(Player.song.duration)}`;
+  }
+
+  requestAnimationFrame(render);
+}
+function roundRect(g, x, y, w, h, r) {
+  if (typeof r === "number") r = { tl: r, tr: r, bl: r, br: r };
+  g.beginPath();
+  g.moveTo(x + r.tl, y);
+  g.lineTo(x + w - r.tr, y); g.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+  g.lineTo(x + w, y + h - r.br); g.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+  g.lineTo(x + r.bl, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+  g.lineTo(x, y + r.tl); g.quadraticCurveTo(x, y, x + r.tl, y);
+  g.closePath();
+}
+
+/* ─────────── 录制（canvas + 音频 → MP4/WebM 视频） ─────────── */
+const RES_PRESETS = { "ultrawide": [1920, 903], "1080": [1920, 1080], "1440": [2560, 1440], "720": [1280, 720] };
+
+function startRecording() {
+  if (!Player.song) { toast("请先加载 MIDI"); return; }
+  if (Player.recording) return;
+  AudioEngine.init(); AudioEngine.resume();
+
+  /* 锁定输出分辨率：把画布真正切成目标画幅，画面按目标比例重新布局（无拉伸） */
+  const resKey = (document.getElementById("resSel") || {}).value || "auto";
+  const preset = RES_PRESETS[resKey];
+  lockRes = preset ? { w: preset[0], h: preset[1] } : null;
+  if (preset) window.dispatchEvent(new Event("resize")); // 全链路重建：resize → buildKeys → buildStars → buildBg
+
+  const vStream = canvas.captureStream(60);
+  const mixed = new MediaStream([
+    ...vStream.getVideoTracks(),
+    ...AudioEngine.mediaDest.stream.getAudioTracks()
+  ]);
+  // 录制格式：优先 MP4(H.264+AAC)，不支持时按用户选择回退
+  const MIME_SETS = {
+    mp4: ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1.4D401F,mp4a.40.2",
+          "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4"],
+    webm: ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+  };
+  let wantFmt = (document.getElementById("fmtSel") || {}).value || "mp4";
+  let pick = MIME_SETS[wantFmt].find(m => MediaRecorder.isTypeSupported(m));
+  let fmt = wantFmt;
+  if (!pick) { // 首选格式不被支持 → 自动回退另一种
+    fmt = wantFmt === "mp4" ? "webm" : "mp4";
+    pick = MIME_SETS[fmt].find(m => MediaRecorder.isTypeSupported(m));
+    toast(wantFmt === "mp4"
+      ? "⚠️ 当前浏览器不支持 MP4 直录，已改用 WebM"
+      : "⚠️ 当前浏览器不支持 WebM，已改用 MP4");
+  }
+  if (!pick) { toast("❌ 浏览器不支持视频录制"); return; }
+
+  Player.chunks = [];
+  Player.recorder = new MediaRecorder(mixed, { mimeType: pick, videoBitsPerSecond: 12_000_000 });
+  Player.recorder.ondataavailable = e => { if (e.data.size) Player.chunks.push(e.data); };
+  Player.recorder.onstop = () => {
+    const blob = new Blob(Player.chunks, { type: pick.split(";")[0] });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${Player.title.replace(/[\\/:*?"<>|]/g, "")}-录制.${fmt}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(`✅ 录制完成 ${canvas.width}×${canvas.height} ${fmt.toUpperCase()}，视频已下载`);
+    recBadge.style.display = "none";
+    recBtn.classList.remove("on");
+    recBtn.textContent = "⏺ 录制全曲";
+    Player.recording = false;
+    // 保持用户选定的分辨率，不强制还原（下拉框是唯一数据源）
+  };
+  Player.recorder.start(1000);
+  Player.recording = true;
+  recBadge.style.display = "flex";
+  recBtn.classList.add("on");
+  recBtn.textContent = "⏹ 停止录制";
+  toast(lockRes
+    ? `开始录制 ${lockRes.w}×${lockRes.h}（${(lockRes.w / lockRes.h).toFixed(2)}:1），将从头自动播放`
+    : "开始录制全曲（跟随窗口尺寸），将从头自动播放");
+  Player.seek(0);
+  Player.play();
+}
+function stopRecording() {
+  if (Player.recorder && Player.recorder.state !== "inactive") Player.recorder.stop();
+  Player.recording = false;
+}
+
+/* ─────────── UI 绑定 ─────────── */
+const playBtn = document.getElementById("playBtn");
+const recBtn = document.getElementById("recBtn");
+const progressBar = document.getElementById("progressBar");
+const progressWrap = document.getElementById("progressWrap");
+const timeLabel = document.getElementById("timeLabel");
+const recBadge = document.getElementById("recBadge");
+const toastEl = document.getElementById("toast");
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.opacity = 1;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.style.opacity = 0, 2600);
+}
+
+playBtn.onclick = () => Player.playing ? Player.pause() : Player.play();
+document.getElementById("restartBtn").onclick = () => { Player.seek(0); if (!Player.playing) Player.play(); };
+recBtn.onclick = () => Player.recording ? stopRecording() : startRecording();
+progressWrap.onclick = e => {
+  if (!Player.song) return;
+  const r = progressWrap.getBoundingClientRect();
+  Player.seek((e.clientX - r.left) / r.width * Player.song.duration);
+};
+document.getElementById("speedSlider").oninput = e => {
+  Player.setSpeed(e.target.value / 100);
+  document.getElementById("speedVal").textContent = e.target.value + "%";
+};
+document.getElementById("voicingSel").onchange = e => {
+  AudioEngine.init(); AudioEngine.setVoicing(e.target.value);
+  toast("音色：" + VOICINGS[e.target.value].label);
+};
+document.getElementById("reverbSlider").oninput = e => {
+  document.getElementById("reverbVal").textContent = e.target.value + "%";
+  if (AudioEngine.ctx) AudioEngine.setWet(e.target.value / 100 * 1.3);
+};
+/* 切换曲谱版本（内嵌两份示例） */
+function loadBuiltin(version) {
+  const b64 = version === "impossible" ? window.PIANO_DEMO_DUET_B64 : window.PIANO_DEMO_MELODY_B64;
+  if (!b64) { toast("该版本数据缺失"); return; }
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const parsed = parseMIDI(bytes.buffer);
+  Player.load(parsed, version === "impossible" ? "窗边练习曲 · 旋律与伴奏" : "窗边练习曲 · 单手旋律", "default");
+  document.getElementById("songSub").textContent =
+    `${version === "impossible" ? "旋律与伴奏" : "单手旋律"} · ${parsed.notes.length.toLocaleString()} 个音符 · ${fmtTime(parsed.duration)}`;
+  return parsed;
+}
+document.getElementById("versionSel").onchange = e => {
+  const wasPlaying = Player.playing;
+  loadBuiltin(e.target.value);
+  if (wasPlaying) Player.play();
+};
+document.getElementById("sourceSel").onchange = e => {
+  AudioEngine.init();
+  Piano.ready = false; Piano.currentSet = null;
+  if (e.target.value === "hifi") Piano.load("hifi");
+};
+/* 分辨率锁定：切换即时生效，录制前就能预览锁定画幅 */
+document.getElementById("resSel").onchange = e => {
+  if (Player.recording) { toast("录制中无法更改分辨率"); return; }
+  const p = RES_PRESETS[e.target.value];
+  lockRes = p ? { w: p[0], h: p[1] } : null;
+  window.dispatchEvent(new Event("resize")); // resize → buildKeys → buildStars → buildBg 全链路重建
+  toast(lockRes ? `已锁定 ${lockRes.w}×${lockRes.h}（${(lockRes.w / lockRes.h).toFixed(2)}:1），录制输出此分辨率` : "已恢复跟随窗口尺寸");
+};
+/* 下拉框的默认画幅同步到 lockRes：录制前预览就是 1920×903，不用等点录制才切 */
+(function initResLock() {
+  const sel = document.getElementById("resSel");
+  if (!sel) return;
+  const p = RES_PRESETS[sel.value];
+  if (!p) return;
+  lockRes = { w: p[0], h: p[1] };
+  window.dispatchEvent(new Event("resize"));
+})();
+
+document.getElementById("pedalChk").onchange = e => {
+  Piano.pedal = e.target.checked;
+  AudioEngine.MAX_VOICES = e.target.checked ? 96 : 72;
+  toast(e.target.checked ? "延音踏板：开（音符自然延续）" : "延音踏板：关（按时值收尾）");
+};
+/* 录制格式支持检测：不支持 MP4 直录时给出明确提示 */
+(function detectRecFmt() {
+  const sel = document.getElementById("fmtSel");
+  if (!sel) return;
+  const mp4ok = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4"]
+    .some(m => MediaRecorder.isTypeSupported(m));
+  if (!mp4ok) {
+    sel.value = "webm";
+    const opt = sel.querySelector('option[value="mp4"]');
+    if (opt) { opt.disabled = true; opt.textContent = "MP4（浏览器不支持，请用 Chrome/Edge 新版）"; }
+    console.info("[录制] 本浏览器不支持 MP4 直录，已默认 WebM；录制后会用 ffmpeg 转码。");
+  }
+})();
+
+document.getElementById("volSlider").oninput = e => {
+  Player.volume = e.target.value / 100;
+  document.getElementById("volVal").textContent = e.target.value + "%";
+  if (AudioEngine.master) AudioEngine.setVolume(Player.volume);
+};
+
+/* MIDI 导入：按钮 + 拖放 */
+const fileInput = document.getElementById("fileInput");
+document.getElementById("importBtn").onclick = () => fileInput.click();
+fileInput.onchange = () => { if (fileInput.files[0]) importFile(fileInput.files[0]); };
+const dropHint = document.getElementById("dropHint");
+document.addEventListener("dragover", e => { e.preventDefault(); dropHint.style.display = "flex"; });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) dropHint.style.display = "none"; });
+document.addEventListener("drop", e => {
+  e.preventDefault(); dropHint.style.display = "none";
+  const f = e.dataTransfer.files[0];
+  if (f && /\.midi?$/i.test(f.name)) importFile(f); else toast("请拖入 .mid / .midi 文件");
+});
+function importFile(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const parsed = parseMIDI(fr.result);
+      if (!parsed.notes.length) throw new Error("文件中没有音符");
+      const title = file.name.replace(/\.midi?$/i, "");
+      Player.load(parsed, title);
+      // 同步加入歌单（持久化到 localStorage）
+      try {
+        const b64 = arrayBufferToBase64(fr.result);
+        Playlist.add(parsed, title, b64);
+      } catch (e) { /* 歌单存储失败不影响播放 */ }
+      toast(`已导入「${Player.title}」：${parsed.notes.length} 个音符`);
+    } catch (err) { toast("解析失败：" + err.message); }
+  };
+  fr.readAsArrayBuffer(file);
+}
+
+/* 练习模式辅助函数 */
+function findGroupFrom(t) {
+  if (!Player.song || !Player.song.notes.length) return null;
+  const notes = Player.song.notes;
+  let i = 0;
+  while (i < notes.length && notes[i].t < t - 0.001) i++;
+  while (i < notes.length) {
+    const n = notes[i];
+    if (practice.handMode !== "both" && handOf(n.midi) !== practice.handMode) { i++; continue; }
+    return n.t;
+  }
+  return null;
+}
+function buildGroup(t) {
+  if (!Player.song || t == null) { practice.groupNotes = []; practice.waitGroupIdx.clear(); return; }
+  const notes = Player.song.notes, eps = 0.03;
+  practice.waitGroupIdx.clear();
+  const midis = [];
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (Math.abs(n.t - t) > eps) continue;
+    if (practice.handMode !== "both" && handOf(n.midi) !== practice.handMode) continue;
+    practice.waitGroupIdx.add(i);
+    midis.push(n.displayMidi ?? n.midi);
+  }
+  practice.groupNotes = midis;
+}
+function updateWaitHint() {
+  const el = document.getElementById("waitHint");
+  if (!el) return;
+  if (!practice.waitMode || !practice.groupNotes.length) { el.textContent = ""; return; }
+  const names = practice.groupNotes.map(m => NAMES[m % 12] + (Math.floor(m / 12) - 1)).join(" · ");
+  const hand = practice.handMode === "both" ? "双手" : (practice.handMode === "right" ? "右手" : "左手");
+  el.textContent = `🎯 等你弹：${names}（${hand}）`;
+}
+function enterWaitMode() {
+  if (!Player.song) { toast("先加载一首曲子再开练习模式"); return; }
+  AudioEngine.init(); AudioEngine.resume();
+  practice.waitMode = true;
+  Player.pause();
+  Player.playhead = 0;
+  Player.nextIdx = 0;
+  practice.noteFeedback.clear();
+  practice.missFlash.clear();
+  const t = findGroupFrom(0);
+  if (t == null) { practice.waitMode = false; toast("当前单手模式没有可练习的音符"); return; }
+  practice.waitTarget = t;
+  buildGroup(t);
+  Player.play();
+  updateWaitHint();
+  updatePracticeUI();
+}
+function exitWaitMode() {
+  practice.waitMode = false;
+  practice.waitGroupIdx.clear();
+  practice.groupNotes = [];
+  updateWaitHint();
+  updatePracticeUI();
+  if (Player.playing) Player.rebase();
+}
+function updatePracticeUI() {
+  const waitBtn = document.getElementById("waitBtn");
+  if (waitBtn) { waitBtn.classList.toggle("on", practice.waitMode); waitBtn.textContent = practice.waitMode ? "🎯 等你弹对才走 ✓" : "🎯 等你弹对才走"; }
+  document.querySelectorAll("#handSeg button").forEach(b => b.classList.toggle("on", b.dataset.hand === practice.handMode));
+  const metroBtn = document.getElementById("metroBtn");
+  if (metroBtn) metroBtn.classList.toggle("on", practice.metronome);
+  const nameBtn = document.getElementById("nameBtn");
+  if (nameBtn) nameBtn.classList.toggle("on", practice.showNames);
+}
+function updateLoopRegion() {
+  let mark = document.getElementById("loopRegion");
+  if (mark) mark.remove();
+  if (!practice.loopOn || practice.loopA == null || practice.loopB == null || !Player.song) return;
+  const dur = Player.song.duration;
+  const a = Math.min(practice.loopA, practice.loopB) / dur * 100;
+  const w = (Math.max(practice.loopA, practice.loopB) / dur * 100) - a;
+  const div = document.createElement("div");
+  div.id = "loopRegion";
+  div.style.cssText = `position:absolute;left:${a}%;width:${w}%;top:0;bottom:0;background:rgba(47,123,255,0.35);pointer-events:none;z-index:1;`;
+  const wrap = document.getElementById("progressWrap");
+  if (wrap) wrap.style.position = "relative";
+  if (wrap) wrap.appendChild(div);
+}
+
+function userPlayNote(midi, isDown) {
+  const nowMs = performance.now();
+  if (isDown) {
+    const [mainColor] = noteColor(midi, 0);
+    keyPress.set(midi, { start: nowMs, dur: 175, vel: 0.9, color: mainColor });
+    litKeys.set(midi, { until: nowMs + 350, color: mainColor });
+    AudioEngine.init(); AudioEngine.resume();
+    const when = AudioEngine.ctx.currentTime;
+    playPianoNote(midi, 0.9, when, 0.5);
+    const geo = NOTE_GEO[midi];
+    if (geo) {
+      spawnBurst(geo.x + geo.w / 2, keyGeo.keyY + 4, mainColor, 8, 0.9);
+      spawnRipple(geo.x + geo.w / 2, keyGeo.keyY, mainColor, 0.3);
+    }
+    if (practice.waitMode && Player.playing && practice.groupNotes.length) {
+      const idx = practice.groupNotes.indexOf(midi);
+      if (idx >= 0) {
+        practice.noteFeedback.set(midi, "ok");
+        practice.groupNotes.splice(idx, 1);
+        if (practice.groupNotes.length === 0) {
+          const t = findGroupFrom(practice.waitTarget + 0.02);
+          if (t != null) { practice.waitTarget = t; buildGroup(t); practice.noteFeedback.clear(); updateWaitHint(); }
+          else { exitWaitMode(); toast("练习完成！"); }
+        }
+      } else {
+        practice.missFlash.set(midi, nowMs + 300);
+      }
+    }
+  } else {
+    keyPress.delete(midi);
+  }
+}
+
+/* 空格键播放/暂停 */
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); playBtn.click(); }
+});
+
+/* ─────────── 练习模式：键盘输入 + 屏幕琴键点击（已关闭：纯欣赏模式） ─────────── */
+const practiceEnabled = false; // 总开关：false=纯欣赏（默认隐藏工具栏+关闭跟弹）；改 true 可恢复
+document.addEventListener("keydown", e => {
+  if (!practiceEnabled) return;
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k in KEY_MAP) { if (downKeys.has(k)) return; downKeys.add(k); e.preventDefault(); userPlayNote(KEY_MAP[k], true); }
+});
+document.addEventListener("keyup", e => {
+  if (!practiceEnabled) return;
+  const k = e.key.toLowerCase();
+  if (k in KEY_MAP) { downKeys.delete(k); userPlayNote(KEY_MAP[k], false); }
+});
+const pianoStage = document.getElementById("stage");
+function hitKey(cx, cy) {
+  const r = pianoStage.getBoundingClientRect();
+  const x = (cx - r.left) * (pianoStage.width / r.width);
+  const y = (cy - r.top) * (pianoStage.height / r.height);
+  const kg = keyGeo; if (!kg || y < kg.keyY) return null;
+  for (const b of kg.blacks) { if (x >= b.x && x <= b.x + b.w && y <= kg.keyY + kg.kbH * 0.62) return b.midi; }
+  for (const w of kg.whites) { if (x >= w.x && x <= w.x + w.w) return w.midi; }
+  return null;
+}
+let ptrDown = null;
+pianoStage.addEventListener("pointerdown", e => { if (!practiceEnabled) return; const m = hitKey(e.clientX, e.clientY); if (m != null) { ptrDown = m; userPlayNote(m, true); } });
+window.addEventListener("pointerup", () => { if (ptrDown != null) { userPlayNote(ptrDown, false); ptrDown = null; } });
+
+/* ─────────── 练习工具栏事件 ─────────── */
+document.getElementById("waitBtn").onclick = function () {
+  if (practice.waitMode) exitWaitMode(); else enterWaitMode();
+  this.classList.toggle("on", practice.waitMode);
+  this.textContent = practice.waitMode ? "🎯 等你弹对才走 ✓" : "🎯 等你弹对才走";
+};
+document.querySelectorAll("#handSeg button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("#handSeg button").forEach(x => x.classList.remove("on"));
+    b.classList.add("on");
+    practice.handMode = b.dataset.hand;
+    if (practice.waitMode) {
+      const t = findGroupFrom(practice.waitTarget);
+      if (t != null) { practice.waitTarget = t; buildGroup(t); practice.noteFeedback.clear(); updateWaitHint(); }
+    }
+  };
+});
+document.getElementById("loopABtn").onclick = () => {
+  practice.loopA = Player.playhead; toast(`循环起点 A = ${fmtTime(practice.loopA)}`); updateLoopRegion();
+};
+document.getElementById("loopBBtn").onclick = () => {
+  practice.loopB = Player.playhead; toast(`循环终点 B = ${fmtTime(practice.loopB)}`); updateLoopRegion();
+};
+document.getElementById("loopToggle").onclick = function () {
+  practice.loopOn = !practice.loopOn; this.classList.toggle("on", practice.loopOn); updateLoopRegion();
+  if (practice.loopOn && (practice.loopA == null || practice.loopB == null)) toast("先点「设 A」「设 B」标记循环区间");
+};
+document.getElementById("metroBtn").onclick = function () {
+  practice.metronome = !practice.metronome; Player.nextBeatTime = null; this.classList.toggle("on", practice.metronome);
+};
+document.getElementById("nameBtn").onclick = function () {
+  practice.showNames = !practice.showNames; this.classList.toggle("on", practice.showNames);
+};
+
+/* ─────────── 歌单 UI 事件 ─────────── */
+async function loadMidiFromURL(url) {
+  try {
+    toast("正在下载 MIDI…");
+    const res = await fetch(url, { mode: "cors" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const buf = await res.arrayBuffer();
+    const parsed = parseMIDI(buf);
+    const title = url.split("/").pop().replace(/\.midi?$/i, "");
+    if (!parsed.notes.length) throw new Error("文件中没有音符");
+    Player.load(parsed, title);
+    Playlist.add(parsed, title, arrayBufferToBase64(buf));
+    toast(`已从链接加载「${title}」`);
+  } catch (e) {
+    toast("链接加载失败（可能是跨域限制）：" + e.message);
+  }
+}
+
+document.getElementById("searchBtn").onclick = async () => {
+  const q = document.getElementById("songSearch").value.trim();
+  if (!q) return toast("请输入要搜索的曲名");
+  // 1) MIDI 直链
+  if (/^https?:\/\/.+\.(mid|midi)(\?.*)?$/i.test(q)) {
+    await loadMidiFromURL(q);
+    return;
+  }
+  // 2) 本地/内置歌单搜索
+  if (Playlist.loadByQuery(q)) {
+    document.getElementById("songSearch").value = "";
+    return;
+  }
+  // 3) 未找到时提示可联网搜索
+  toast(`未找到「${q}」。可粘贴 .mid/.midi 直链、导入本地文件，或点击歌单旁的“搜索”到网上找谱`);
+  // 自动打开浏览器搜索（在新标签页）
+  window.open("https://www.google.com/search?q=" + encodeURIComponent(q + " midi file"), "_blank");
+};
+document.getElementById("songSearch").addEventListener("keydown", e => {
+  if (e.key === "Enter") document.getElementById("searchBtn").click();
+});
+/* 控制面板：用户手动收起 / 展开，并用 localStorage 记住偏好 */
+(function () {
+  const body = document.body;
+  const KEY = "piano-controls-collapsed";
+  try { if (localStorage.getItem(KEY) === "1") body.classList.add("controls-collapsed"); } catch (e) {}
+  const collapse = document.getElementById("collapseBtn");
+  const toggle = document.getElementById("panelToggle");
+  if (collapse) collapse.onclick = () => {
+    body.classList.add("controls-collapsed");
+    try { localStorage.setItem(KEY, "1"); } catch (e) {}
+  };
+  if (toggle) toggle.onclick = () => {
+    body.classList.remove("controls-collapsed");
+    try { localStorage.setItem(KEY, "0"); } catch (e) {}
+  };
+})();
+document.getElementById("playlistBtn").onclick = () => {
+  const panel = document.getElementById("playlistPanel");
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) Playlist.render(document.getElementById("plFilter").value);
+};
+document.getElementById("refreshLibBtn").onclick = async () => {
+  _libCache = null;                                  // 强制刷新
+  const before = new Set(Playlist.items.filter(x => x.file).map(x => x.file));
+  await loadBuiltinLibrary();
+  const after = new Set(Playlist.items.filter(x => x.file).map(x => x.file));
+  let added = 0;
+  for (const f of after) if (!before.has(f)) added++;
+  let updated = 0;
+  for (const f of before) if (after.has(f)) updated++;
+  const removed = [...before].filter(f => !after.has(f)).length;
+  Playlist.render(document.getElementById("plFilter").value);
+  const parts = [];
+  if (added)   parts.push(`新增 ${added}`);
+  if (updated) parts.push(`更新 ${updated}`);
+  if (removed) parts.push(`移除 ${removed}`);
+  toast(parts.length ? `曲库已刷新：${parts.join(" / ")}` : "曲库已刷新（无变化）");
+};
+document.getElementById("plClose").onclick = () => document.getElementById("playlistPanel").hidden = true;
+document.getElementById("plFilter").oninput = e => Playlist.render(e.target.value);
+document.getElementById("plClear").onclick = () => Playlist.clear();
+document.getElementById("plList").onclick = e => {
+  const del = e.target.closest("[data-del]");
+  if (del) { e.stopPropagation(); Playlist.remove(del.dataset.del); return; }
+  const item = e.target.closest(".plItem");
+  if (item) {
+    if (Playlist.loadById(item.dataset.id)) document.getElementById("playlistPanel").hidden = true;
+  }
+};
+
+/* ─────────── 启动：自动加载内嵌示例 ─────────── */
+(function boot() {
+  // 防护：file:// 协议下 fetch midis/ 会被浏览器拦截，导致歌单只能使用内嵌示例
+  if (location.protocol === "file:") {
+    document.body.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0b1026;color:#e6efff;font-family:system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">
+      <div style="max-width:480px">
+        <div style="font-size:48px;margin-bottom:16px">🛑</div>
+        <h1 style="margin:0 0 12px;font-size:22px">不能直接用 file:// 打开</h1>
+        <p style="line-height:1.6;color:#aab8d8;margin:0 0 20px">
+          当前地址是 <code style="background:#1a2342;padding:2px 6px;border-radius:4px">${location.href}</code><br>
+          浏览器会阻止网页读取本地 <code>midis/</code> 目录，因此歌单只能使用内嵌示例，刷新曲库也不会生效。
+        </p>
+        <p style="line-height:1.6;color:#aab8d8;margin:0 0 20px">
+          请用本地服务器访问：
+        </p>
+        <ol style="text-align:left;color:#ccd6f5;line-height:1.8;margin:0 0 20px;padding-left:24px">
+          <li>安装 Python（一般已自带）</li>
+          <li>在项目目录运行：<br><code style="background:#1a2342;padding:4px 8px;border-radius:4px">python -m http.server 8740 --bind 127.0.0.1</code></li>
+          <li>打开：<a href="http://127.0.0.1:8740" style="color:#5ee7df">http://127.0.0.1:8740</a></li>
+        </ol>
+
+      </div>
+    </div>`;
+    return;
+  }
+  Playlist.load();                                // 读 localStorage 歌单
+  const parsed = loadBuiltin("playable");          // 默认加载单手旋律
+  if (parsed) {
+    document.getElementById("songSub").textContent =
+      `单手旋律 · ${parsed.notes.length.toLocaleString()} 个音符 · ${fmtTime(parsed.duration)} · 88 键`;
+  } else {
+    document.getElementById("songSub").textContent = "内嵌 MIDI 加载失败，请手动导入";
+  }
+  // 预加载真实钢琴采样（本地 samples/ 优先，其次 CDN）
+  // 用户可在音源菜单中按需加载在线采样。
+  // 异步加载本地曲库 midis/ 下的曲目（找不到的文件静默跳过）
+  loadBuiltinLibrary();
+  requestAnimationFrame(render);
+})();
+</script>
+<script src="rococo-ui.js"></script>
+</body>
+</html>
