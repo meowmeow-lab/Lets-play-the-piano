@@ -1,3 +1,5 @@
+# Piano Atelier
+
 <p align="center">
   <img src="./assets/readme/banner.png" width="100%" alt="Piano Atelier · 洛可可钢琴瀑布流">
 </p>
@@ -10,9 +12,8 @@
 
 </div>
 
----
 
-## 1. 它是什么
+## 它是什么
 
 Piano Atelier 是一个浏览器钢琴和 MIDI 瀑布流可视化器。我想把看音符、听旋律和自己试弹放在同一个界面里，于是给它做了一个洛可可风格的琴房。下落的音符到达键盘时，对应的琴键会亮起。
 
@@ -20,19 +21,19 @@ Piano Atelier 是一个浏览器钢琴和 MIDI 瀑布流可视化器。我想把
 - 导入自己的 `.mid` 或 `.midi` 文件后，可以调整播放速度、音量和混响。
 - 设置里可以选择左手、右手或双手练习。画面可切换为洛可可或简笔画风格。
 
-## 2. 效果预览
+## 效果预览
 
 ![Piano Atelier 播放《Rush E》时的界面](./assets/readme/preview.png)
 
 [打开在线演示](https://meowmeow-lab.github.io/Lets-play-the-piano/)，点页面底部的播放按钮。用右上角的齿轮打开演奏设置，再展开「曲库、音源与更多设置」即可切换示例编配。
 
-## 3. 工作原理
+## 工作原理
 
 ![MIDI 从解析到画面与声音的流程](./assets/readme/flow.png)
 
 浏览器解析 MIDI 的音高、时值和时间戳。播放器按同一时间轴安排 Web Audio 发声和 Canvas 绘制，播放速度变化时，声音和下落的音符一起更新。本地导入的 MIDI 由浏览器读取。
 
-## 4. 快速开始
+## 快速开始
 
 ```bash
 git clone https://github.com/meowmeow-lab/Lets-play-the-piano.git
@@ -53,7 +54,7 @@ python -m http.server 8740 --bind 127.0.0.1
 
 要一次获取整套曲库、曲谱和音色，可下载 [仓库 ZIP](https://github.com/meowmeow-lab/Lets-play-the-piano/archive/refs/heads/main.zip)。
 
-## 5. 素材与授权
+## 素材与授权
 
 默认使用「雅马哈 C7 · 明亮通透」音色预设。实际加载的 30 个 MP3 来自 Tone.js 分发的 [Salamander Grand Piano V3](https://sfzinstruments.github.io/pianos/salamander/)，原始采样由 Alexander Holm 录制于 Yamaha C5，适用 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。88 键音源取自 MusyngKite。
 
